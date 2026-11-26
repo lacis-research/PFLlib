@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 import copy
+import math
 import torch
 import argparse
 import os
@@ -16,6 +17,7 @@ import torchvision
 import logging
 
 from flcore.servers.serveravg import FedAvg
+from flcore.servers.serverfedsc import FedSC
 from flcore.servers.serverfedload import FedLoad, ComparisonFedAvg
 from flcore.servers.serverherafl import HERAFL
 from flcore.servers.serverprofiledavg import ProfiledFedAvg
@@ -88,7 +90,7 @@ def run(args):
         print("Creating server and clients ...")
         start = time.time()
 
-        if args.aligned_comparison or args.algorithm in ('FedLoad', 'HERAFL'):
+        if args.aligned_comparison or args.algorithm in ('FedLoad', 'HERAFL', 'FedSC'):
             torch.manual_seed(args.policy_seed + i)
             np.random.seed(args.policy_seed + i)
             random.seed(args.policy_seed + i)
@@ -138,7 +140,7 @@ def run(args):
             # args.model = resnet18(num_classes=args.num_classes, has_bn=True, bn_block_num=4).to(args.device)
         
         elif model_str == "ResNet10":
-            args.model = resnet10(num_classes=args.num_classes).to(args.device)
+            args.model = resnet10(num_classes=args.num_classes, cifar_stem=args.algorithm == "FedSC" or getattr(args, "fedsc_protocol", False)).to(args.device)
         
         elif model_str == "ResNet34":
             args.model = torchvision.models.resnet34(pretrained=False, num_classes=args.num_classes).to(args.device)
@@ -208,6 +210,9 @@ def run(args):
                 args.model.fc = nn.Identity()
                 args.model = BaseHeadSplit(args.model, args.head)
             server = ComparisonFedAvg(args, i) if args.aligned_comparison else (ProfiledFedAvg(args, i) if args.record_resources else FedAvg(args, i))
+
+        elif args.algorithm == "FedSC":
+            server = FedSC(args, i)
 
         elif args.algorithm == "FedLoad":
             server = FedLoad(args, i)
@@ -562,6 +567,18 @@ if __name__ == "__main__":
     parser.add_argument('--bandit-alpha', type=float, default=1.0)
     parser.add_argument('--bandit-beta', type=float, default=0.75)
     parser.add_argument('--resource-preset', choices=['mininet', 'paper'], default='mininet')
+    parser.add_argument('--fedsc-protocol', action='store_true',
+                        help='Run FedLoad with the FedSC comparison protocol.')
+    parser.add_argument('--fedsc-plot-samples', type=int, default=0,
+                        help='Approximate test sample budget for exporting FedSC embeddings.')
+    parser.add_argument('--fedsc-landscape-points', type=int, default=0,
+                        help='Grid resolution for exporting loss landscapes in rounds 1 and 2.')
+    parser.add_argument('--fedsc-neighbors', type=int, default=2)
+    parser.add_argument('--fedsc-temperature', type=float, default=0.05)
+    parser.add_argument('--fedsc-momentum', type=float, default=0.9)
+    parser.add_argument('--fedsc-weight-decay', type=float, default=1e-5)
+    parser.add_argument('--fedsc-no-semantics', action='store_true',
+                        help='Run a FedAvg control with the same FedSC training and evaluation setup.')
     parser.add_argument('--policy-seed', type=int, default=42)
     parser.add_argument('--reward-weights', type=float, nargs=3, default=[0.75, 0.05, 0.2],
                         metavar=('ACCURACY', 'ENERGY', 'TIME'))
@@ -587,7 +604,26 @@ if __name__ == "__main__":
     if args.model == 'MininetCNN':
         args.reference_training = True
     args.algorithm = {'fedload': 'FedLoad', 'herafl': 'HERAFL', 'hera-fl': 'HERAFL',
-                      'hera_fl': 'HERAFL'}.get(args.algorithm.lower(), args.algorithm)
+                      'hera_fl': 'HERAFL', 'fedsc': 'FedSC'}.get(args.algorithm.lower(), args.algorithm)
+
+    if args.fedsc_protocol and args.algorithm != 'FedLoad':
+        parser.error('--fedsc-protocol requires FedLoad.')
+    if args.fedsc_protocol:
+        args.wait_for_all = args.aligned_comparison = True
+
+    if args.algorithm == 'FedSC' or args.fedsc_protocol:
+        if args.fedsc_plot_samples < 0 or args.fedsc_landscape_points not in (0, *range(3, 52, 2)):
+            parser.error('Use a nonnegative sample budget and a landscape grid of 0 or an odd size from 3 to 51.')
+        if args.fedsc_neighbors < 0:
+            parser.error('--fedsc-neighbors must be nonnegative.')
+        if not math.isfinite(args.fedsc_temperature) or args.fedsc_temperature <= 0:
+            parser.error('--fedsc-temperature must be positive and finite.')
+        if not 0 <= args.fedsc_momentum < 1:
+            parser.error('--fedsc-momentum must be in [0, 1).')
+        if not math.isfinite(args.fedsc_weight_decay) or args.fedsc_weight_decay < 0:
+            parser.error('--fedsc-weight-decay must be finite and nonnegative.')
+        if not any(a.split('=')[0] in ('-lr', '--local_learning_rate') for a in sys.argv[1:]):
+            args.local_learning_rate = 0.01
 
     if args.hera_communication == 'prototypes' and args.algorithm != 'HERAFL':
         parser.error('--hera-communication prototypes requires HERAFL.')
@@ -625,7 +661,7 @@ if __name__ == "__main__":
             dataset_name = json.loads(config.read_text()).get('dataset', args.dataset) if config.exists() else args.dataset
             args.local_learning_rate = 0.001 if dataset_name.lower().replace('-', '') in ('cifar10', 'cinic10') else 0.01
 
-    if args.model in ('VGG11', 'VGG16') and not any(a.split('=')[0] in ('-lr', '--local_learning_rate') for a in sys.argv[1:]):
+    if args.algorithm != 'FedSC' and args.model in ('VGG11', 'VGG16') and not any(a.split('=')[0] in ('-lr', '--local_learning_rate') for a in sys.argv[1:]):
         # The full-width VGG collapses with Adam at 1e-3 in the shared protocol.
         # Use the same stable default for all three algorithms.
         args.local_learning_rate = 0.0001

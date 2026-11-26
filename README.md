@@ -731,3 +731,96 @@ preservando a poda e o LinUCB do HeraFL. O caminho semântico segue o código
 oficial local `../FedSC` (commit `a04dc8e`): RPCL sem cálculo explícito de U e
 CPDR com MSE. A varredura do dataset a cada minibatch foi removida. Consulte
 [protocolo, perdas e limitações](docs/herafl.md).
+
+
+## FedSC
+
+FedSC treina com entropia cruzada na primeira rodada e acrescenta RPCL e CPDR
+quando recebe protótipos. O cliente extrai os protótipos em uma passagem pela
+partição de treino com o modelo local final. O servidor agrega os modelos
+por número de exemplos e constrói os protótipos relacionais por vizinhança
+angular. Os pesos dos protótipos consistentes são associados aos respectivos
+clientes.
+
+### Comparação com FedAvg e FedLOAD
+
+O script ativa o Conda `pfllib` e executa FedSC, o controle FedAvg e FedLOAD
+com a mesma partição, inicialização, sequência de clientes, ResNet10, aumento
+de dados e hiperparâmetros do SGD. O FedLOAD escolhe a retenção via LinUCB,
+treina submodelos podados e recria o otimizador a cada rodada. A acurácia
+usada na recompensa é medida no treino, reservando o teste para avaliação.
+Por padrão, usa a partição non-IID `Cifar10_NID1_02_K30`, com 30 clientes
+e 6 selecionados por rodada (`SELECTION_FRACTION=0.2`). Se ela estiver
+ausente, o script a gera a partir do
+cache local em `dataset/Cifar10/rawdata`, usando Dirichlet com α=0,2 e
+semente de partição 66 sobre os 50.000 exemplos oficiais de treino. Os 10.000
+exemplos oficiais de teste são distribuídos igualmente por classe entre
+os clientes para avaliação global. Os índices dos autores não estão disponíveis,
+então a partição gerada reproduz o cenário, sem garantir a mesma atribuição
+de exemplos a cada cliente. Para testar com a partição IID existente, use `DATASET=Cifar10 ./run_fedsc.sh`.
+
+```bash
+GOAL=fedsc-nid1 ./run_fedsc.sh
+GOAL=fedsc-nid1 ./run_fedsc.sh --plot-only
+```
+
+Os PNGs ficam em `results/comparison/<dataset>_<goal>_paper/`. A execução
+base gera curvas de acurácia, perda e AUC por rodada e um t-SNE final
+com os três métodos. Também gera as paisagens de entropia cruzada do FedAvg
+nas duas primeiras rodadas (Figura 1b) e o painel FedSC/FedAvg (Figura 1c). As paisagens avaliam um plano definido pelas
+atualizações locais, com buffers globais fixos e amostras de treino. O t-SNE
+usa uma amostra do teste e é ajustado separadamente para cada painel. Esses
+detalhes de visualização são escolhas de implementação, pois o artigo não
+especifica todos os parâmetros de geração das figuras.
+
+Para gerar as Figuras 5, 6 e 7 a partir de treinos adicionais:
+
+```bash
+DATASET=Cifar10_NID1_02 GOAL=fedsc-figuras PAPER_SWEEPS=1 SELECTION_FRACTION=1 \
+CLIENT_CASES='10=Cifar10_NID1_02 30=Cifar10_NID1_02_K30 50=Cifar10_NID1_02_K50' \
+SCENARIO_CASES='NID1_005=Cifar10_NID1_005 NID1_02=Cifar10_NID1_02 NID1_05=Cifar10_NID1_05 LT10=Cifar10_LT10 LT50=Cifar10_LT50 LT100=Cifar10_LT100' \
+./run_fedsc.sh
+```
+
+Use os nomes das suas partições existentes. `PAPER_SWEEPS=1` varia a
+temperatura, o número de vizinhos e as épocas locais. O exemplo define
+`SELECTION_FRACTION=1` para disponibilizar participantes suficientes para a
+configuração com seis vizinhos. Para regenerar os painéis por cliente e por cenário,
+passe `CLIENT_CASES` e `SCENARIO_CASES` também com `--plot-only`.
+Consulte `./run_fedsc.sh --help` para ajustar o treinamento.
+
+### CIFAR-10, NID1 com α = 0,2
+
+Coloque a partição de 10 clientes no formato nativo do PFLlib em
+`dataset/Cifar10_NID1_02/`, com os dados de teste correspondentes. A partição
+CIFAR-10 IID padrão não corresponde a esse cenário. Para tentar replicar os
+valores publicados, use os índices exatos dos autores e a mesma taxa de
+participação. O exemplo usa 5 clientes por rodada, como no checkout de
+referência, e semente 66 para o treinamento.
+
+```bash
+cd system
+common=(-data Cifar10_NID1_02 -algo FedSC -m ResNet10 -nc 10 -ncl 10
+        --scenario non-iid -jr 0.5 -gr 100 -ls 10 -lbs 64 -lr 0.01
+        --policy-seed 66)
+python main.py "${common[@]}" -go fedsc-cifar10-nid1-02
+python main.py "${common[@]}" --fedsc-no-semantics -go fedavg-control-cifar10-nid1-02
+```
+
+O controle desativa RPCL, CPDR e a troca de protótipos, mantendo o mesmo
+modelo, SGD, aumento de dados, seleção de clientes e avaliação. Compare a
+acurácia da última rodada com os valores da Tabela 1, 88,13% para FedSC e
+84,65% para FedAvg. Os históricos ficam em `results/fedsc/` e os modelos globais do FedSC e
+do controle são salvos em arquivos distintos em `system/models/`.
+
+Os padrões FedSC são `--fedsc-neighbors 2`, `--fedsc-temperature 0.05`,
+`--fedsc-momentum 0.9` e `--fedsc-weight-decay 1e-5`. O fator de normalização
+da RPCL é estimado para cada protótipo, em uma passagem por toda a partição
+local no início de cada época, e mantido fixo durante a época. Usam-se os
+vizinhos disponíveis quando uma classe tem menos de dois. Se uma classe não
+tem protótipos na referência, seus exemplos contribuem apenas com entropia
+cruzada. Se todos os histogramas forem uniformes, o termo de discrepância
+contribui com zero para os pesos.
+
+O ponto de entrada `ALGORITHMS=FedSC ./start.sh` também está disponível para
+experimentos com as partições preparadas pelo fluxo padrão.

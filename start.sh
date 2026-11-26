@@ -25,12 +25,12 @@ conda activate pfllib
 
 # Usa o Python do ambiente ativado, salvo sobrescrita explícita.
 PYTHON="${PYTHON:-python}"
-DATASET="${DATASET:-Cifar10}" # MNIST, Cifar10, Cifar100, Cinic10, FashionMNIST
-SCENARIO="${SCENARIO:-noniid}"
-NUM_ROUNDS="${NUM_ROUNDS:-200}"
+DATASET="${DATASET:-cifar10}" # MNIST, Cifar10, Cifar100, Cinic10, FashionMNIST
+SCENARIO="${SCENARIO:-idd}"
+NUM_ROUNDS="${NUM_ROUNDS:-50}"
 NUM_CLIENTS="${NUM_CLIENTS:-30}" # vazio: usa config.json existente ou o padrão do gerador
 SELECTION_FRACTION="${SELECTION_FRACTION:-.2}"
-LOCAL_EPOCHS="${LOCAL_EPOCHS:-10}"
+LOCAL_EPOCHS="${LOCAL_EPOCHS:-5}"
 BATCH_SIZE="${BATCH_SIZE:-64}"
 MODEL="${MODEL:-CNN}" # use MODEL=VGG16 ./start.sh para o experimento com VGG16
 DEVICE="${DEVICE:-cuda}" # main.py usa CPU se CUDA não estiver disponível
@@ -77,6 +77,7 @@ case "${MODEL,,}" in
     vgg11) MODEL=VGG11 ;;
     vgg16) MODEL=VGG16 ;;
 esac
+requested_learning_rate="$LEARNING_RATE"
 if [[ -z "$LEARNING_RATE" ]]; then
     case "${MODEL,,}" in
         vgg11|vgg16) LEARNING_RATE=0.01 ;;
@@ -91,7 +92,7 @@ esac
 
 read -r -a algorithms <<< "$ALGORITHMS"
 if (( ${#algorithms[@]} == 0 )); then
-    echo "ALGORITHMS deve conter HERAFL, FedLoad e/ou FedAvg." >&2
+    echo "ALGORITHMS deve conter HERAFL, FedLoad, FedAvg e/ou FedSC." >&2
     exit 1
 fi
 for i in "${!algorithms[@]}"; do
@@ -99,6 +100,7 @@ for i in "${!algorithms[@]}"; do
         herafl|hera-fl|hera_fl) algorithms[$i]=HERAFL ;;
         fedload) algorithms[$i]=FedLoad ;;
         fedavg) algorithms[$i]=FedAvg ;;
+        fedsc) algorithms[$i]=FedSC ;;
         *) echo "Algoritmo não suportado: ${algorithms[$i]}" >&2; exit 1 ;;
     esac
 done
@@ -153,24 +155,32 @@ common_args=(
     -data "$DATASET" -m "$MODEL" -gr "$NUM_ROUNDS"
     -nc "$dataset_clients" -ncl "$dataset_classes"
     -jr "$SELECTION_FRACTION" -ls "$LOCAL_EPOCHS" -lbs "$BATCH_SIZE"
-    -lr "$LEARNING_RATE" --policy-seed "$POLICY_SEED"
+    --policy-seed "$POLICY_SEED"
     --resource-preset "$RESOURCE_PRESET" --experiment-id "${GOAL}_${MODEL}"
-    --aligned-comparison --detailed-evaluation --pruning-round-timeout "$ROUND_TIMEOUT"
-    --reward-validation-fraction "$REWARD_VALIDATION_FRACTION"
     --pruning-arms "${pruning_arms[@]}"
     --bandit-alpha "$BANDIT_ALPHA" --bandit-beta "$BANDIT_BETA"
     --reward-weights "${reward_weights[@]}"
     -dev "$DEVICE" -did "$DEVICE_ID" -go "$GOAL" --scenario "$SCENARIO"
 )
 case "$WAIT_FOR_ALL" in
-    1) common_args+=(--wait-for-all) ;;
-    0) ;;
+    0|1) ;;
     *) echo "WAIT_FOR_ALL deve ser 0 ou 1." >&2; exit 1 ;;
 esac
 cd "$SCRIPT_DIR/system"
 for algorithm in "${algorithms[@]}"; do
     echo "Executando $algorithm: dataset=$DATASET, cenário=$SCENARIO, goal=$GOAL"
     algorithm_args=()
+    if [[ "$algorithm" != "FedSC" || -n "$requested_learning_rate" ]]; then
+        algorithm_args+=(-lr "$LEARNING_RATE")
+    fi
+    if [[ "$algorithm" != "FedSC" ]]; then
+        algorithm_args+=(--aligned-comparison --detailed-evaluation
+                         --pruning-round-timeout "$ROUND_TIMEOUT"
+                         --reward-validation-fraction "$REWARD_VALIDATION_FRACTION")
+        if [[ "$WAIT_FOR_ALL" == "1" ]]; then
+            algorithm_args+=(--wait-for-all)
+        fi
+    fi
     if [[ "$algorithm" == "FedAvg" ]]; then
         algorithm_args+=(--record-resources)
     elif [[ "$algorithm" == "HERAFL" ]]; then

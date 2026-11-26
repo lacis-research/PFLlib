@@ -64,6 +64,10 @@ def save_policy_results(server):
     metadata.update(experiment_id=getattr(server.args, 'experiment_id', 'default'),
                     reward_validation_fraction=getattr(server.args, 'reward_validation_fraction', 0.),
                     reward_source='held_out_train' if getattr(server.args, 'reward_validation_fraction', 0.) else 'test_legacy')
+    if getattr(server, 'fedsc_protocol', False):
+        metadata['comparison_protocol'] = 'fedsc'
+        if not metadata['reward_validation_fraction']:
+            metadata['reward_source'] = 'train'
     if getattr(server, 'semantic_enabled', False):
         metadata.update(semantic_schema=server.bandit.schema, semantic_feature_order=server.bandit.feature_order,
                         semantic_config={k: v for k, v in vars(server.args).items() if k.startswith('hera_')},

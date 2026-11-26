@@ -153,7 +153,7 @@ def main():
         parser.error('--eval-gap must be positive.')
     if args.runs is not None and any(r < 0 for r in args.runs):
         parser.error('--runs must be nonnegative.')
-    aliases = {'herafl': 'HERAFL', 'hera-fl': 'HERAFL', 'hera_fl': 'HERAFL', 'fedload': 'FedLoad', 'fedavg': 'FedAvg'}
+    aliases = {'herafl': 'HERAFL', 'hera-fl': 'HERAFL', 'hera_fl': 'HERAFL', 'fedload': 'FedLoad', 'fedavg': 'FedAvg', 'fedsc': 'FedSC'}
     algorithms = list(dict.fromkeys(aliases.get(a.lower(), a) for a in args.algorithms))
     if args.latest and args.goal is not None:
         parser.error('--latest and --goal are mutually exclusive.')

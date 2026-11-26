@@ -11,6 +11,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'system'))
 from flcore.trainmodel.models import FedAvgCNN, DNN, Mclr_Logistic
+from flcore.trainmodel.resnet import resnet10
 from flcore.heterogeneity.pruning import prune_model, recover_model, aggregate_submodels
 from flcore.heterogeneity.linucb_fedload import LinUCBBandit as FedLoadBandit
 from flcore.heterogeneity.linucb_hera import LinUCBBandit as HeraBandit
@@ -20,6 +21,26 @@ from flcore.heterogeneity.straggler import OnlineStragglerPredictor
 class StructuredPruningTests(unittest.TestCase):
     def setUp(self):
         torch.manual_seed(17)
+
+    def test_resnet_pruning_and_batch_norm_aggregation(self):
+        model = resnet10(num_classes=3, cifar_stem=True).eval()
+        x = torch.randn(2, 3, 32, 32)
+        full, _ = prune_model(model, 1.0)
+        with torch.no_grad():
+            torch.testing.assert_close(full(x), model(x))
+
+        submodel, coordinates = prune_model(model, .25)
+        self.assertEqual(submodel.layers[0].conv2.out_channels, 16)
+        self.assertEqual(submodel.layers[1].downsample[0].out_channels, 32)
+        self.assertEqual(submodel.fc.in_features, 128)
+        submodel.train()(x).sum().backward()
+        with torch.no_grad():
+            submodel.bn1.running_mean.fill_(3)
+        restored = aggregate_submodels(model, [(submodel, coordinates, 2)])
+        expected = model.bn1.running_mean.clone()
+        expected[coordinates['bn1.running_mean'][0]] = 3
+        torch.testing.assert_close(restored.bn1.running_mean, expected)
+        self.assertEqual(restored.bn1.num_batches_tracked.item(), 1)
 
     def test_full_retention_preserves_predictions_and_parameters(self):
         for model, x in [(FedAvgCNN(), torch.randn(2, 1, 28, 28)),

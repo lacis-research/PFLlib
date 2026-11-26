@@ -45,6 +45,10 @@ class FedLoad(Server):
             self.time_select = False
         self.aligned_comparison = getattr(args, 'aligned_comparison', False)
         self.experiment_seed = args.policy_seed + times
+        self.fedsc_protocol = getattr(args, 'fedsc_protocol', False)
+        if self.fedsc_protocol:
+            self.selection_rng = np.random.RandomState(self.experiment_seed)
+            self.eval_rounds = []
         self.scenario = getattr(args, 'scenario', 'iid')
         self.base_round_timeout = math.inf if self.wait_for_all else (args.pruning_round_timeout or 180)
         self.reward_weights = args.reward_weights
@@ -157,6 +161,9 @@ class FedLoad(Server):
             print(f'\n-------------Round number: {round_index}-------------', flush=True)
             started = time.perf_counter()
             self.selected_clients = self.select_clients()
+            evaluate_round = round_index % self.eval_gap == 0 or (
+                self.fedsc_protocol and round_index == self.global_rounds
+            )
             contexts = self.prepare_contexts()
             timeout = self.round_timeout(contexts)
             pending_rates = []
@@ -196,7 +203,7 @@ class FedLoad(Server):
                           'accuracy': correct / max(samples, 1), 'num_samples': client.train_samples,
                           'selection_context': contexts[client.id], 'alpha_info': assignments[client.id],
                           'round_stats': dict(stats)}
-                if round_index % self.eval_gap == 0:
+                if evaluate_round:
                     report['local_test'] = client.local_test_accuracy_metrics()
                 client.offload_submodel()
                 reports.append(report)
@@ -222,12 +229,14 @@ class FedLoad(Server):
             self.uploaded_ids = [c.id for c in responses]
             self.global_model = aggregate_submodels(self.global_model, updates)
             extra_report = self.after_aggregation(responses, reports)
-            if round_index % self.eval_gap == 0:
+            if evaluate_round:
                 for client in self.clients:
                     client.model = self.global_model
                 self.evaluate()
+                if self.fedsc_protocol:
+                    self.eval_rounds.append(round_index)
                 extra_report.update(self.evaluation_details())
-            self.round_reports.append({'global_accuracy': self.rs_test_acc[-1] if round_index % self.eval_gap == 0 else None, 'round': round_index, 'round_timeout': None if math.isinf(timeout) else timeout,
+            self.round_reports.append({'global_accuracy': self.rs_test_acc[-1] if evaluate_round else None, 'round': round_index, 'round_timeout': None if math.isinf(timeout) else timeout,
                                        'clients': reports, **extra_report})
             self.Budget.append(time.perf_counter() - started)
             print('Retentions:', {c.id: c.retention for c in self.selected_clients})
@@ -239,6 +248,10 @@ class FedLoad(Server):
         self.save_results()
         self.save_global_model()
         self.save_policy_results()
+        if self.fedsc_protocol and self.args.fedsc_plot_samples:
+            from flcore.heterogeneity.fedsc_diagnostics import save_embeddings
+            from flcore.heterogeneity.results import result_directory
+            save_embeddings(self, result_directory(self) / 'embeddings.npz', self.args.fedsc_plot_samples)
 
     def save_policy_results(self):
         from flcore.heterogeneity.results import save_policy_results
@@ -246,6 +259,10 @@ class FedLoad(Server):
 
     def select_clients(self):
         count = max(1, int(self.num_clients * self.join_ratio))
+        if self.fedsc_protocol:
+            if self.random_join_ratio:
+                count = self.selection_rng.choice(range(count, self.num_clients + 1), 1, replace=False)[0]
+            return list(self.selection_rng.choice(self.clients, count, replace=False))
         if self.random_join_ratio:
             count = int(np.random.default_rng(self.experiment_seed + self.current_round).integers(count, self.num_clients + 1)) if self.aligned_comparison else int(np.random.randint(count, self.num_clients + 1))
         rng = random.Random(self.experiment_seed + self.current_round) if self.aligned_comparison else random

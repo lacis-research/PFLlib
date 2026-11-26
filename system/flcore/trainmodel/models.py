@@ -13,11 +13,12 @@ class BaseHeadSplit(nn.Module):
         self.base = base
         self.head = head
         
-    def forward(self, x):
-        out = self.base(x)
-        out = self.head(out)
+    def forward_with_features(self, x):
+        features = self.base(x)
+        return self.head(features), features
 
-        return out
+    def forward(self, x):
+        return self.forward_with_features(x)[0]
 
 ###########################################################
 

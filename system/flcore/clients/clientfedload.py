@@ -7,8 +7,16 @@ from flcore.clients.clientbase import Client
 
 
 class clientFedLoad(Client):
+    fedsc_protocol = False
+
     def __init__(self, args, id, train_samples, test_samples, **kwargs):
         super().__init__(args, id, train_samples, test_samples, **kwargs)
+        self.fedsc_protocol = getattr(args, 'fedsc_protocol', False)
+        if self.fedsc_protocol:
+            from flcore.clients.clientfedsc import cifar_augmentation
+            self.augmentation = cifar_augmentation(self.dataset)
+            self.momentum = args.fedsc_momentum
+            self.weight_decay = args.fedsc_weight_decay
         self.validation_fraction = getattr(args, 'reward_validation_fraction', 0.0)
         self.validation_seed = getattr(args, 'policy_seed', 42)
         if not np.isfinite(self.validation_fraction) or not 0 <= self.validation_fraction < 1:
@@ -28,6 +36,8 @@ class clientFedLoad(Client):
     def _split_train_data(self, batch_size=None):
         loader = super().load_train_data(batch_size)
         if not self.validation_fraction:
+            if self.fedsc_protocol:
+                loader = DataLoader(loader.dataset, batch_size=batch_size or self.batch_size, shuffle=True)
             return loader, None
         from torch.utils.data import Subset
         order = np.random.default_rng(self.validation_seed + self.id).permutation(len(loader.dataset))
@@ -50,7 +60,12 @@ class clientFedLoad(Client):
         learning_rate = self.learning_rate
         if self.learning_rate_decay:
             learning_rate *= self.decay_gamma ** self.train_time_cost['num_rounds']
-        if getattr(self.model, 'optimizer_kind', 'sgd') == 'adam':
+        if self.fedsc_protocol:
+            self.optimizer = torch.optim.SGD(
+                self.model.parameters(), lr=learning_rate, momentum=self.momentum,
+                weight_decay=self.weight_decay,
+            )
+        elif getattr(self.model, 'optimizer_kind', 'sgd') == 'adam':
             self.optimizer = torch.optim.Adam(self.model.parameters(), lr=learning_rate, eps=1e-7)
         elif getattr(self, 'reference_training', False):
             if self.model.augment:
@@ -90,6 +105,8 @@ class clientFedLoad(Client):
                 x, y = x.to(self.device), y.to(self.device)
                 if self.train_slow:
                     time.sleep(0.1 * np.abs(np.random.rand()))
+                if self.fedsc_protocol and self.augmentation is not None and x.shape[-2:] == (32, 32):
+                    x = self.augmentation(x)
                 self.optimizer.zero_grad()
                 self.training_loss(x, y).backward()
                 if self.reference_training and not self.model.augment:
@@ -105,7 +122,16 @@ class clientFedLoad(Client):
         self.record_resources(compute_time)
 
     def training_loss(self, x, y):
-        return self.loss(self.model(x), y)
+        batch_norms = []
+        if self.fedsc_protocol and len(y) == 1:
+            batch_norms = [layer for layer in self.model.modules()
+                           if isinstance(layer, torch.nn.BatchNorm2d) and layer.training]
+            for layer in batch_norms:
+                layer.eval()
+        logits = self.model(x)
+        for layer in batch_norms:
+            layer.train()
+        return self.loss(logits, y)
 
     def record_resources(self, compute_time):
         size = sum(p.numel() * p.element_size() for p in self.model.parameters())
@@ -167,10 +193,12 @@ class clientFedLoad(Client):
                     partition_sha256=hashlib.sha256(b''.join(sorted(example_hashes))).hexdigest(), protocol='local-test-v2')
 
     def local_accuracy_metrics(self):
-        """Evaluate the client's native PFLlib test partition."""
+        """Measure the accuracy component of the pruning reward."""
         if self.validation_fraction:
             _, validation = self._split_train_data()
             loader = DataLoader(validation, batch_size=self.batch_size, shuffle=False)
+        elif self.fedsc_protocol:
+            loader = DataLoader(self.load_train_data().dataset, batch_size=self.batch_size)
         else:
             loader = self.load_test_data()
         correct = samples = 0

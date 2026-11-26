@@ -149,11 +149,11 @@ class Server(object):
         for server_param, client_param in zip(self.global_model.parameters(), client_model.parameters()):
             server_param.data += client_param.data.clone() * w
 
-    def save_global_model(self):
+    def save_global_model(self, filename=None):
         model_path = os.path.join("models", self.dataset)
         if not os.path.exists(model_path):
             os.makedirs(model_path)
-        model_path = os.path.join(model_path, self.algorithm + "_server" + ".pt")
+        model_path = os.path.join(model_path, filename or self.algorithm + "_server.pt")
         torch.save(self.global_model, model_path)
 
     def load_model(self):
@@ -180,12 +180,16 @@ class Server(object):
             print("File path: " + file_path)
 
             with h5py.File(file_path, 'w') as hf:
-                if self.algorithm in ('HERAFL', 'FedLoad', 'FedAvg'):
+                if self.algorithm in ('HERAFL', 'FedLoad', 'FedAvg', 'FedSC'):
                     hf.attrs['evaluation_type'] = 'global_model'
                 if self.algorithm == 'HERAFL':
                     hf.attrs['variant'] = f'global-prototype-alignment-v1:weight={getattr(self, "global_align_weight", 0.)}'
                 hf.create_dataset('rs_test_acc', data=self.rs_test_acc)
-                hf.create_dataset('eval_rounds', data=np.arange(1, len(self.rs_test_acc) + 1) * self.eval_gap if getattr(self, 'aligned_comparison', False) or self.algorithm in ('FedLoad', 'HERAFL') else np.arange(len(self.rs_test_acc)) * self.eval_gap)
+                eval_rounds = getattr(self, 'eval_rounds', None)
+                if eval_rounds is None:
+                    first = int(getattr(self, 'aligned_comparison', False) or self.algorithm in ('FedLoad', 'HERAFL'))
+                    eval_rounds = np.arange(first, first + len(self.rs_test_acc)) * self.eval_gap
+                hf.create_dataset('eval_rounds', data=eval_rounds)
                 hf.create_dataset('rs_test_auc', data=self.rs_test_auc)
                 hf.create_dataset('rs_train_loss', data=self.rs_train_loss)
                 for name in ('rs_test_acc_std', 'rs_test_auc_std'):

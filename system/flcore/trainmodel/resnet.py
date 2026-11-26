@@ -151,7 +151,8 @@ class ResNet(nn.Module):
         replace_stride_with_dilation: Optional[List[bool]] = None,
         norm_layer: Optional[Callable[..., nn.Module]] = None, 
         has_bn = True,
-        bn_block_num = 4, 
+        bn_block_num = 4,
+        cifar_stem: bool = False,
     ) -> None:
         super(ResNet, self).__init__()
         if norm_layer is None:
@@ -167,13 +168,16 @@ class ResNet(nn.Module):
                              "or a 3-element tuple, got {}".format(replace_stride_with_dilation))
         self.groups = groups
         self.base_width = width_per_group
-        self.conv1 = nn.Conv2d(3, self.inplanes, kernel_size=7, stride=2, padding=3, bias=False)
+        if cifar_stem:
+            self.conv1 = conv3x3(3, self.inplanes)
+        else:
+            self.conv1 = nn.Conv2d(3, self.inplanes, kernel_size=7, stride=2, padding=3, bias=False)
         if has_bn:
             self.bn1 = norm_layer(self.inplanes)
         else:
             self.bn1 = nn.Identity()
         self.relu = nn.ReLU(inplace=True)
-        self.maxpool = nn.MaxPool2d(kernel_size=3, stride=2, padding=1)
+        self.maxpool = nn.Identity() if cifar_stem else nn.MaxPool2d(kernel_size=3, stride=2, padding=1)
 
         self.layers = []
         self.layers.extend(self._make_layer(block, 64, layers[0], has_bn=has_bn and (bn_block_num > 0)))
@@ -242,7 +246,7 @@ class ResNet(nn.Module):
 
         return layers
 
-    def _forward_impl(self, x: Tensor) -> Tensor:
+    def forward_with_features(self, x: Tensor) -> tuple[Tensor, Tensor]:
         x = self.conv1(x)
         x = self.bn1(x)
         x = self.relu(x)
@@ -252,13 +256,11 @@ class ResNet(nn.Module):
             layer = getattr(self, f'layer_{i}')
             x = layer(x)
 
-        x = self.avgpool(x)
-        x = self.fc(x)
-
-        return x
+        features = self.avgpool(x)
+        return self.fc(features), features
 
     def forward(self, x: Tensor) -> Tensor:
-        return self._forward_impl(x)
+        return self.forward_with_features(x)[0]
 
 
 def resnet152(**kwargs: Any) -> ResNet: 
