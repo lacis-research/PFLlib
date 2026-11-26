@@ -31,7 +31,15 @@ class FedLoadBaseTests(unittest.TestCase):
             servers.append(server)
         first, second = servers
         self.assertIs(type(second.bandit), LinUCBBandit)
-        self.assertEqual(first.round_reports, second.round_reports)
+        hera_reports = copy.deepcopy(second.round_reports)
+        for report in hera_reports:
+            for client in report['clients']:
+                stats = client['round_stats']
+                for group in ('seen', 'absent'):
+                    for metric in ('correct', 'samples', 'accuracy'):
+                        del stats[f'local_{group}_{metric}']
+                del stats['local_train_class_count']
+        self.assertEqual(first.round_reports, hera_reports)
         self.assertEqual([c.profile for c in first.clients], [c.profile for c in second.clients])
         self.assertEqual(first.rs_test_acc, second.rs_test_acc)
         for a,b in zip(first.global_model.parameters(), second.global_model.parameters()):

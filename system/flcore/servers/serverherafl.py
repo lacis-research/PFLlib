@@ -1,5 +1,6 @@
 """Global weight aggregation with semantic selection and prototype alignment."""
 import numpy as np
+import json
 from flcore.servers.serverfedload import FedLoad
 from flcore.clients.clientherafl import clientHERAFL
 from flcore.heterogeneity.linucb_fedload import LinUCBBandit
@@ -176,3 +177,18 @@ class HERAFL(FedLoad):
                               semantic_term=term, semantic_weight=self.semantic_reward_weight)
             reward = (reward + self.semantic_reward_weight*term)/(1+self.semantic_reward_weight)
         return reward, components
+
+    def save_policy_results(self):
+        super().save_policy_results()
+        from flcore.heterogeneity.results import result_directory
+        config = result_directory(self) / 'config.json'
+        metadata = json.loads(config.read_text())
+        metadata['local_class_evaluation'] = {
+            'model': 'trained_local_submodel_before_aggregation',
+            'seen_definition': 'class_present_in_actual_local_training_data',
+            'absent_definition': 'class_absent_from_local_training_data_not_necessarily_global_training',
+            'empty_group_accuracy': None,
+            'reward': metadata['reward_source'],
+            'train_classes_by_client': {str(c.id): c.training_class_ids() for c in self.clients},
+        }
+        config.write_text(json.dumps(metadata, indent=2, allow_nan=False))
