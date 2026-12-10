@@ -371,7 +371,7 @@ class PrototypeHERAFL(HERAFL):
             else 'checkpoints removed. Metrics and plots preserved.'), flush=True)
 
     def config_signature(self):
-        ignored = {'model', 'global_rounds', 'goal', 'experiment_id', 'hera_resume', 'hera_checkpoint_every', 'device', 'device_id', 'hera_client_storage', 'hera_state_dir', 'hera_keep_checkpoints'}
+        ignored = {'model', 'global_rounds', 'goal', 'experiment_id', 'hera_resume', 'hera_checkpoint_every', 'device', 'device_id', 'hera_client_storage', 'hera_state_dir', 'hera_keep_checkpoints', 'fedsc_plot_samples'}
         return {k: v for k, v in vars(self.args).items() if k not in ignored and isinstance(v, (str, int, float, bool, list, type(None)))}
 
     def output_directory(self):
@@ -442,6 +442,7 @@ class PrototypeHERAFL(HERAFL):
         if (path/'latest.json').exists():
             path = path / json.loads((path/'latest.json').read_text())['directory']
         state = torch.load(path/'server.pt', map_location='cpu', weights_only=False)
+        state['signature'].pop('fedsc_plot_samples', None)
         if state['protocol'] != PROTOCOL or state['signature'] != self.config_signature() or state['model'] != self.model_name or state['model_shapes'] != self.model_shapes:
             raise ValueError('Incompatible prototype checkpoint configuration.')
         if not self.local_only:

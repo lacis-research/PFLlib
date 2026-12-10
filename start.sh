@@ -25,37 +25,35 @@ conda activate pfllib
 
 # Usa o Python do ambiente ativado, salvo sobrescrita explícita.
 PYTHON="${PYTHON:-python}"
-DATASET="${DATASET:-cifar10}" # MNIST, Cifar10, Cifar100, Cinic10, FashionMNIST
-SCENARIO="${SCENARIO:-iid}"
-NUM_ROUNDS="${NUM_ROUNDS:-50}"
-NUM_CLIENTS="${NUM_CLIENTS:-30}" # vazio: usa config.json existente ou o padrão do gerador
+DATASET="${DATASET:-mnist}" # MNIST, Cifar10, Cifar100, Cinic10, FashionMNIST
+SCENARIO="${SCENARIO:-non-iid}"
+NUM_ROUNDS="${NUM_ROUNDS:-100}"
+NUM_CLIENTS="${NUM_CLIENTS:-10}"
 SELECTION_FRACTION="${SELECTION_FRACTION:-.2}"
-LOCAL_EPOCHS="${LOCAL_EPOCHS:-5}"
+LOCAL_EPOCHS="${LOCAL_EPOCHS:-10}"
 BATCH_SIZE="${BATCH_SIZE:-64}"
-MODEL="${MODEL:-CNN}" # use MODEL=VGG16 ./start.sh para o experimento com VGG16
+EVAL_GAP="${EVAL_GAP:-1}"
+MODEL="${MODEL:-cnn}" # use MODEL=VGG16 ./start.sh para o experimento com VGG16
 DEVICE="${DEVICE:-cuda}" # main.py usa CPU se CUDA não estiver disponível
 DEVICE_ID="${DEVICE_ID:-0}"
 GOAL="${GOAL:-start-$(date +%Y%m%d-%H%M%S)-$$}"
-ALGORITHMS="${ALGORITHMS:-HERAFL FedLoad FedAvg}" #-HERAFL FedLoad FedAvg
+ALGORITHMS="${ALGORITHMS:-HERAFL FedLoad FedAvg}"
 HERA_SEMANTIC_POLICY="${HERA_SEMANTIC_POLICY:-linucb}" # linucb, heuristic ou legacy (controle preservado)
-HERA_COMMUNICATION="${HERA_COMMUNICATION:-prototypes}" # ciclo global FedSC: transmite pesos + protótipos e agrega submodelos
+HERA_COMMUNICATION="${HERA_COMMUNICATION:-prototypes}" # transmite pesos + protótipos e agrega submodelos
 HERA_GLOBAL_ALIGN_WEIGHT="${HERA_GLOBAL_ALIGN_WEIGHT:-1}" # 0: ablação sem regularização por protótipos
 HERA_CLIENT_STORAGE="${HERA_CLIENT_STORAGE:-memory}" # estados locais na RAM da CPU; disk reduz o consumo de RAM
 # Protótipos: cache e checkpoints são removidos após salvar resultados/gráficos.
 # Preservar checkpoint global e estados dos clientes: HERA_COMMUNICATION=prototypes ALGORITHMS=HERAFL ./start.sh --hera-keep-checkpoints
 HERA_PROTOTYPE_KIND="${HERA_PROTOTYPE_KIND:-relational}" # simple ou relational
-HERA_PROTOTYPE_POLICY="${HERA_PROTOTYPE_POLICY:-resources}" # resources ou semantic
+HERA_PROTOTYPE_POLICY="${HERA_PROTOTYPE_POLICY:-semantic}" # resources ou semantic
 HERA_ALIGN_WEIGHT="${HERA_ALIGN_WEIGHT:-1}"
 HERA_RPCL_WEIGHT="${HERA_RPCL_WEIGHT:-1}"
 HERA_CPDR_WEIGHT="${HERA_CPDR_WEIGHT:-1}"
 REWARD_VALIDATION_FRACTION="${REWARD_VALIDATION_FRACTION:-0.2}"
 BALANCE="${BALANCE:-balance}"
 PARTITION="${PARTITION:-dir}"
-DATA_PROTOCOL="${DATA_PROTOCOL:-fedsc}" # native ou fedsc (Dirichlet + cauda longa)
-FEDSC_ALPHA="${FEDSC_ALPHA:-0.05}"
-FEDSC_IMB_FACTOR="${FEDSC_IMB_FACTOR:-0.1}"
-FEDSC_SEED="${FEDSC_SEED:-66}"
 COMPARE="${COMPARE:-1}"
+PLOT_SAMPLES="${PLOT_SAMPLES:-2000}"
 # Tabela I e seção IV do artigo FedLoad.
 BANDIT_ALPHA="${BANDIT_ALPHA:-0.5}"
 BANDIT_BETA="${BANDIT_BETA:-0.75}"
@@ -63,7 +61,7 @@ PRUNING_ARMS="${PRUNING_ARMS:-0.5 0.5555555555555556 0.6111111111111112 0.666666
 REWARD_WEIGHTS="${REWARD_WEIGHTS:-0.6 0.1 0.3}"
 RESOURCE_PRESET="${RESOURCE_PRESET:-paper}"
 # Valores não informados no artigo: defaults da implementação local.
-LEARNING_RATE="${LEARNING_RATE:-}" # padrão escolhido pelo modelo, compartilhado entre métodos
+LEARNING_RATE="${LEARNING_RATE:-0.001}" # padrão escolhido pelo modelo, compartilhado entre métodos
 POLICY_SEED="${POLICY_SEED:-42}"
 ROUND_TIMEOUT="${ROUND_TIMEOUT:-180}"
 WAIT_FOR_ALL="${WAIT_FOR_ALL:-1}" # 1: agrega todas as atualizações selecionadas
@@ -78,10 +76,11 @@ case "${DATASET,,}" in
     fashionmnist|fashion-mnist) DATASET=FashionMNIST ;;
 esac
 case "${MODEL,,}" in
+    cnn) MODEL=CNN ;;
+    dnn) MODEL=DNN ;;
     vgg11) MODEL=VGG11 ;;
     vgg16) MODEL=VGG16 ;;
 esac
-requested_learning_rate="$LEARNING_RATE"
 if [[ -z "$LEARNING_RATE" ]]; then
     case "${MODEL,,}" in
         vgg11|vgg16) LEARNING_RATE=0.01 ;;
@@ -96,7 +95,7 @@ esac
 
 read -r -a algorithms <<< "$ALGORITHMS"
 if (( ${#algorithms[@]} == 0 )); then
-    echo "ALGORITHMS deve conter HERAFL, FedLoad, FedAvg e/ou FedSC." >&2
+    echo "ALGORITHMS deve conter HERAFL, FedLoad e/ou FedAvg." >&2
     exit 1
 fi
 for i in "${!algorithms[@]}"; do
@@ -104,33 +103,20 @@ for i in "${!algorithms[@]}"; do
         herafl|hera-fl|hera_fl) algorithms[$i]=HERAFL ;;
         fedload) algorithms[$i]=FedLoad ;;
         fedavg) algorithms[$i]=FedAvg ;;
-        fedsc) algorithms[$i]=FedSC ;;
         *) echo "Algoritmo não suportado: ${algorithms[$i]}" >&2; exit 1 ;;
     esac
 done
 
-# FedSC prepara uma cópia independente da base existente; todos os métodos
-# abaixo recebem exatamente o mesmo dataset. Não sobrescreve a base nativa.
-case "$DATA_PROTOCOL" in
-    native) ;;
-    fedsc)
-        fedsc_args=(--source-dataset "$SCRIPT_DIR/dataset/$DATASET"
-                    --alpha "$FEDSC_ALPHA" --imb-factor "$FEDSC_IMB_FACTOR" --seed "$FEDSC_SEED")
-        if [[ -n "$NUM_CLIENTS" ]]; then
-            fedsc_args+=(--num-clients "$NUM_CLIENTS")
-        fi
-        if [[ "$COMPARE_ONLY" == "1" ]]; then
-            fedsc_args+=(--reuse-only)
-        fi
-        dataset_config="$("$PYTHON" tools/prepare_fedsc.py "${fedsc_args[@]}")"
-        read -r dataset_clients dataset_classes DATASET <<< "$dataset_config"
-        SCENARIO=non-iid
-        ;;
-    *) echo "DATA_PROTOCOL deve ser native ou fedsc." >&2; exit 1 ;;
-esac
+partition_dataset="${DATASET}_${SCENARIO}_${BALANCE}_K${NUM_CLIENTS}"
+if [[ "$SCENARIO" == "non-iid" ]]; then
+    partition_dataset+="_${PARTITION}"
+fi
 
 # Recupera a comparação sem preparar datasets ou repetir treinamentos.
 if [[ "$COMPARE_ONLY" == "1" ]]; then
+    if [[ -f "$SCRIPT_DIR/dataset/$partition_dataset/config.json" ]]; then
+        DATASET="$partition_dataset"
+    fi
     comparison_args=(--dataset "$DATASET" --algorithms "${algorithms[@]}")
     if [[ -n "$REQUESTED_GOAL" ]]; then
         comparison_args+=(--goal "$REQUESTED_GOAL")
@@ -145,7 +131,7 @@ for algorithm in "${algorithms[@]}"; do
     if [[ "$algorithm" == "HERAFL" ]]; then
         case "$MODEL" in
             CNN|DNN|VGG11|VGG16) ;;
-            *) echo "HERAFL semântico requer MODEL=CNN, DNN, VGG11 ou VGG16." >&2; exit 1 ;;
+            *) printf 'HERAFL semântico recebeu MODEL=%q. Use CNN, DNN, VGG11 ou VGG16.\n' "$MODEL" >&2; exit 1 ;;
         esac
         case "$HERA_COMMUNICATION" in
             parameters|prototypes) ;;
@@ -167,26 +153,22 @@ for algorithm in "${algorithms[@]}"; do
 done
 
 # Reutiliza partições compatíveis ou chama o gerador nativo automaticamente.
-if [[ "$DATA_PROTOCOL" == "native" ]]; then
-    prepare_args=(--dataset "$DATASET" --scenario "$SCENARIO"
-                  --balance "$BALANCE" --partition "$PARTITION")
-    if [[ -n "$NUM_CLIENTS" ]]; then
-        prepare_args+=(--num-clients "$NUM_CLIENTS")
-    fi
-    dataset_config="$("$PYTHON" tools/prepare_dataset.py "${prepare_args[@]}")"
-    read -r dataset_clients dataset_classes DATASET <<< "$dataset_config"
-fi
+dataset_config="$("$PYTHON" tools/prepare_dataset.py --dataset "$DATASET" --scenario "$SCENARIO" \
+    --balance "$BALANCE" --partition "$PARTITION" --num-clients "$NUM_CLIENTS" \
+    --output-name "$partition_dataset")"
+read -r dataset_clients dataset_classes DATASET <<< "$dataset_config"
 
 common_args=( 
     -data "$DATASET" -m "$MODEL" -gr "$NUM_ROUNDS"
     -nc "$dataset_clients" -ncl "$dataset_classes"
-    -jr "$SELECTION_FRACTION" -ls "$LOCAL_EPOCHS" -lbs "$BATCH_SIZE"
+    -jr "$SELECTION_FRACTION" -ls "$LOCAL_EPOCHS" -lbs "$BATCH_SIZE" -eg "$EVAL_GAP"
     --policy-seed "$POLICY_SEED"
     --resource-preset "$RESOURCE_PRESET" --experiment-id "${GOAL}_${MODEL}"
     --pruning-arms "${pruning_arms[@]}"
     --bandit-alpha "$BANDIT_ALPHA" --bandit-beta "$BANDIT_BETA"
     --reward-weights "${reward_weights[@]}"
     -dev "$DEVICE" -did "$DEVICE_ID" -go "$GOAL" --scenario "$SCENARIO"
+    --plot-samples "$PLOT_SAMPLES"
 )
 case "$WAIT_FOR_ALL" in
     0|1) ;;
@@ -195,17 +177,12 @@ esac
 cd "$SCRIPT_DIR/system"
 for algorithm in "${algorithms[@]}"; do
     echo "Executando $algorithm: dataset=$DATASET, cenário=$SCENARIO, goal=$GOAL"
-    algorithm_args=()
-    if [[ "$algorithm" != "FedSC" || -n "$requested_learning_rate" ]]; then
-        algorithm_args+=(-lr "$LEARNING_RATE")
-    fi
-    if [[ "$algorithm" != "FedSC" ]]; then
-        algorithm_args+=(--aligned-comparison --detailed-evaluation
-                         --pruning-round-timeout "$ROUND_TIMEOUT"
-                         --reward-validation-fraction "$REWARD_VALIDATION_FRACTION")
-        if [[ "$WAIT_FOR_ALL" == "1" ]]; then
-            algorithm_args+=(--wait-for-all)
-        fi
+    algorithm_args=(-lr "$LEARNING_RATE")
+    algorithm_args+=(--aligned-comparison --detailed-evaluation
+                     --pruning-round-timeout "$ROUND_TIMEOUT"
+                     --reward-validation-fraction "$REWARD_VALIDATION_FRACTION")
+    if [[ "$WAIT_FOR_ALL" == "1" ]]; then
+        algorithm_args+=(--wait-for-all)
     fi
     if [[ "$algorithm" == "FedAvg" ]]; then
         algorithm_args+=(--record-resources)
@@ -228,7 +205,7 @@ for algorithm in "${algorithms[@]}"; do
         "$@"
 done
 
-if [[ "$COMPARE" == "1" ]] && (( ${#algorithms[@]} > 1 )); then
+if [[ "$COMPARE" == "1" ]]; then
     cd "$SCRIPT_DIR"
     if ! "$PYTHON" tools/plot_comparison.py --dataset "$DATASET" --goal "$GOAL" \
         --algorithms "${algorithms[@]}"; then

@@ -6,6 +6,7 @@ STYLES = {
     'HERAFL': ('Hera-FL', '#ff7f0e', 's', '--'),
     'FedLoad': ('FedLoad', '#1f77b4', 'o', '-'),
     'FedAvg': ('FedAvg', '#2ca02c', '^', '-.'),
+    'FedSC': ('FedSC', '#d62728', 'D', '-'),
     'FedMP': ('FedMP', '#d62728', 'D', ':'),
 }
 TOTAL_METRICS = {

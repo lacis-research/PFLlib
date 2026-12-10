@@ -34,6 +34,7 @@ class clientFedSC(Client):
     def __init__(self, args, id, train_samples, test_samples, **kwargs):
         super().__init__(args, id, train_samples, test_samples, **kwargs)
         self.temperature = args.fedsc_temperature
+        self.cpdr_weight = args.fedsc_cpdr_weight
         self.use_semantics = not args.fedsc_no_semantics
         self.optimizer = torch.optim.SGD(
             self.model.parameters(), lr=self.learning_rate, momentum=args.fedsc_momentum,
@@ -125,7 +126,9 @@ class clientFedSC(Client):
                     cpdr, rpcl = paper_losses(
                         features, y, relational, prototype_labels, consistent, distances, self.temperature,
                     )
-                    loss = loss + cpdr + rpcl
+                    if self.cpdr_weight:
+                        loss = loss + self.cpdr_weight * cpdr
+                    loss = loss + rpcl
 
                 self.optimizer.zero_grad()
                 loss.backward()

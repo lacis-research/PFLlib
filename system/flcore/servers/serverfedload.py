@@ -248,10 +248,6 @@ class FedLoad(Server):
         self.save_results()
         self.save_global_model()
         self.save_policy_results()
-        if self.fedsc_protocol and self.args.fedsc_plot_samples:
-            from flcore.heterogeneity.fedsc_diagnostics import save_embeddings
-            from flcore.heterogeneity.results import result_directory
-            save_embeddings(self, result_directory(self) / 'embeddings.npz', self.args.fedsc_plot_samples)
 
     def save_policy_results(self):
         from flcore.heterogeneity.results import save_policy_results

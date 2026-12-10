@@ -10,6 +10,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.manifold import TSNE
+from comparison_metrics import style
 
 
 METHODS = (
@@ -52,19 +53,22 @@ def comparison_plots(pair, output):
         fig, ax = plt.subplots(figsize=(6, 4), layout='constrained')
         for method, path in pair.items():
             with h5py.File(path, 'r') as file:
-                ax.plot(file['eval_rounds'][:], scale * file[metric][:], label=method)
+                ax.plot(file['eval_rounds'][:], scale * file[metric][:], label=method, color=style(method)[1])
         ax.set(xlabel='Rodada', ylabel=label)
         ax.grid(alpha=.25)
         ax.legend()
         save(fig, output, name)
 
-def embedding_plot(panels, output, name, columns):
+def embedding_plot(panels, output, name, columns, *, comparison_style=False):
+    rows = (len(panels) + columns - 1) // columns
+    if comparison_style:
+        from comparison_metrics import save as save_comparison
     fig, axes = plt.subplots(
-        (len(panels) + columns - 1) // columns, columns, squeeze=False,
-        figsize=(4 * columns, 3.3 * ((len(panels) + columns - 1) // columns)),
-        layout='constrained',
+        rows, columns, squeeze=False,
+        figsize=(12, 6.5 * rows) if comparison_style else (4 * columns, 3.3 * rows),
+        layout=None if comparison_style else 'constrained',
     )
-    plotted = False
+    shown = False
     for ax, (title, path) in zip(axes.flat, panels):
         embeddings = path.parent / 'embeddings.npz'
         if not embeddings.exists():
@@ -75,20 +79,50 @@ def embedding_plot(panels, output, name, columns):
         if len(features) < 3:
             ax.set_axis_off()
             continue
+        if not np.isfinite(features).all():
+            reason = 'Embeddings com valores não finitos'
+        elif np.all(features == features[0]):
+            reason = 'Embeddings idênticos'
+        else:
+            reason = None
+        if reason:
+            print(f'{name}: {title}: {reason}.')
+            ax.set_title(title)
+            ax.text(.5, .5, reason, ha='center', va='center', transform=ax.transAxes)
+            ax.set_axis_off()
+            shown = True
+            continue
         coordinates = TSNE(n_components=2, random_state=66, perplexity=min(30, (len(features)-1)/2),
                            init='pca', learning_rate='auto').fit_transform(features)
+        _, color, marker, _ = style(title.rsplit(' · ', 1)[-1])
+        if not comparison_style:
+            marker = 'o'
         for label in np.unique(labels):
             selected = labels == label
-            ax.scatter(*coordinates[selected].T, s=3, alpha=.6,
+            ax.scatter(*coordinates[selected].T, s=10 if comparison_style else 3,
+                       marker=marker, alpha=.6,
                        color=plt.cm.tab10(int(label) % 10), label=str(label))
         if len(np.unique(labels)) <= 10:
-            ax.legend(title='Classe', fontsize=6, title_fontsize=6, ncol=2, loc='best')
-        ax.set(title=f'{title} ({series(path)[1][-1]:.2f}%)', xticks=[], yticks=[])
-        plotted = True
+            legend_size = 8 if comparison_style else 6
+            ax.legend(title='Classe', fontsize=legend_size, title_fontsize=legend_size, ncol=2, loc='best')
+        ax.set_title(f'{title} ({series(path)[1][-1]:.2f}%)',
+                     **({'color': color} if color else {}))
+        if comparison_style:
+            ax.set(xlabel='Componente 1', ylabel='Componente 2')
+            ax.set_axisbelow(True)
+            ax.grid(alpha=.3)
+        else:
+            ax.set(xticks=[], yticks=[])
+        shown = True
     for ax in list(axes.flat)[len(panels):]:
         ax.set_axis_off()
-    if plotted:
-        save(fig, output, name)
+    if shown:
+        if comparison_style:
+            fig.suptitle('Projeção t-SNE dos embeddings de teste')
+            fig.tight_layout()
+            save_comparison(fig, output, name, ('png',))
+        else:
+            save(fig, output, name)
     else:
         plt.close(fig)
         print(f'{name}: requer pelo menos três embeddings por painel.')
@@ -127,7 +161,8 @@ def ablations(root, dataset, goal, pair, output, client_cases):
         runs = [(float(v), find_result(root, dataset, f'{goal}-{key}-{v}')) for v in values]
         runs = [(v, p) for v, p in runs if p]
         if runs:
-            ax.plot([v for v, _ in runs], [series(p)[1][-1] for _, p in runs], 'o-', label='FedSC')
+            ax.plot([v for v, _ in runs], [series(p)[1][-1] for _, p in runs], 'o-', label='FedSC',
+                    color=style('FedSC')[1])
             for method, color in (('FedAvg', 'tab:orange'), ('FedLOAD', 'tab:green')):
                 if method in pair:
                     ax.axhline(series(pair[method])[1][-1], linestyle='--', color=color, label=method)
@@ -151,7 +186,8 @@ def ablations(root, dataset, goal, pair, output, client_cases):
             points = [(x, p) for x, p in points if p]
             if points:
                 ax.bar([positions[x] + (i - (len(pair) - 1) / 2) * bar_width for x, _ in points],
-                       [series(p)[1][-1] for _, p in points], width=bar_width, label=method)
+                       [series(p)[1][-1] for _, p in points], width=bar_width, label=method,
+                       color=style(method)[1])
         if ax.has_data():
             ax.legend()
         ax.set(xlabel=label, ylabel='Acurácia final (%)')

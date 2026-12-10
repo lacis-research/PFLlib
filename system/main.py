@@ -400,6 +400,13 @@ def run(args):
             raise NotImplementedError
 
         server.train()
+        if args.fedsc_plot_samples and args.algorithm in ('FedAvg', 'FedLoad', 'HERAFL'):
+            if callable(getattr(server.global_model, 'forward_with_features', None)):
+                from flcore.heterogeneity.fedsc_diagnostics import save_embeddings
+                from flcore.heterogeneity.results import result_directory
+                save_embeddings(server, result_directory(server) / 'embeddings.npz', args.fedsc_plot_samples)
+            else:
+                print(f'Embeddings indisponíveis para o modelo global de {args.algorithm}.')
 
         time_list.append(time.time()-start)
 
@@ -569,12 +576,14 @@ if __name__ == "__main__":
     parser.add_argument('--resource-preset', choices=['mininet', 'paper'], default='mininet')
     parser.add_argument('--fedsc-protocol', action='store_true',
                         help='Run FedLoad with the FedSC comparison protocol.')
-    parser.add_argument('--fedsc-plot-samples', type=int, default=0,
+    parser.add_argument('--fedsc-plot-samples', '--plot-samples', type=int, default=0,
                         help='Approximate test sample budget for exporting FedSC embeddings.')
     parser.add_argument('--fedsc-landscape-points', type=int, default=0,
                         help='Grid resolution for exporting loss landscapes in rounds 1 and 2.')
     parser.add_argument('--fedsc-neighbors', type=int, default=2)
     parser.add_argument('--fedsc-temperature', type=float, default=0.05)
+    parser.add_argument('--fedsc-cpdr-weight', type=float, default=1.0,
+                        help='Multiplier for the FedSC CPDR loss (0 disables CPDR).')
     parser.add_argument('--fedsc-momentum', type=float, default=0.9)
     parser.add_argument('--fedsc-weight-decay', type=float, default=1e-5)
     parser.add_argument('--fedsc-no-semantics', action='store_true',
@@ -611,13 +620,17 @@ if __name__ == "__main__":
     if args.fedsc_protocol:
         args.wait_for_all = args.aligned_comparison = True
 
+    if args.fedsc_plot_samples < 0:
+        parser.error('--fedsc-plot-samples must be nonnegative.')
     if args.algorithm == 'FedSC' or args.fedsc_protocol:
-        if args.fedsc_plot_samples < 0 or args.fedsc_landscape_points not in (0, *range(3, 52, 2)):
-            parser.error('Use a nonnegative sample budget and a landscape grid of 0 or an odd size from 3 to 51.')
+        if args.fedsc_landscape_points not in (0, *range(3, 52, 2)):
+            parser.error('Use a landscape grid of 0 or an odd size from 3 to 51.')
         if args.fedsc_neighbors < 0:
             parser.error('--fedsc-neighbors must be nonnegative.')
         if not math.isfinite(args.fedsc_temperature) or args.fedsc_temperature <= 0:
             parser.error('--fedsc-temperature must be positive and finite.')
+        if not math.isfinite(args.fedsc_cpdr_weight) or args.fedsc_cpdr_weight < 0:
+            parser.error('--fedsc-cpdr-weight must be nonnegative and finite.')
         if not 0 <= args.fedsc_momentum < 1:
             parser.error('--fedsc-momentum must be in [0, 1).')
         if not math.isfinite(args.fedsc_weight_decay) or args.fedsc_weight_decay < 0:

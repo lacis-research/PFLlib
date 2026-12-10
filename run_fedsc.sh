@@ -3,20 +3,24 @@ set -euo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 plot_only=0
+fedload_only=0
+fedsc_only=0
 case "${1:-}" in
     --plot-only) plot_only=1; shift ;;
+    --fedload-only) fedload_only=1; shift ;;
+    --fedsc-only) fedsc_only=1; shift ;;
     -h|--help)
         cat <<'USAGE'
-Uso: ./run_fedsc.sh [--plot-only]
+Uso: ./run_fedsc.sh [--plot-only | --fedload-only | --fedsc-only [opções de main.py]]
 
-DATASET=Cifar10_NID1_02_K30  Partição padrão (NID1, α=0,2, 30 clientes)
+DATASET=Cifar10_NID1_02  Partição padrão (NID1, α=0,2, 10 clientes)
 MODEL=ResNet10        Modelo do PFLlib
 DEVICE=cuda           Use cpu para executar sem GPU
 DEVICE_ID=0           GPU visível ao processo
-NUM_ROUNDS=100        Rodadas federadas
+NUM_ROUNDS=50         Rodadas federadas
 LOCAL_EPOCHS=10       Épocas locais
 BATCH_SIZE=64         Tamanho do lote
-SELECTION_FRACTION=.2 Fração de clientes por rodada
+SELECTION_FRACTION=.5 Fração de clientes por rodada
 LEARNING_RATE=.01      Taxa de aprendizado
 EVAL_GAP=1            Intervalo entre avaliações
 POLICY_SEED=66        Semente do treinamento
@@ -33,7 +37,7 @@ Com --plot-only e sem GOAL, prioriza o trio FedSC/FedAvg/FedLOAD mais recente do
 USAGE
         exit 0 ;;
 esac
-if (( $# )); then
+if (( $# && ! fedsc_only )); then
     echo 'Argumento desconhecido. Consulte ./run_fedsc.sh --help.' >&2
     exit 2
 fi
@@ -57,10 +61,10 @@ if [[ -z "${PYTHON:-}" ]]; then
     PYTHON=python
 fi
 
-dataset="${DATASET:-Cifar10_NID1_02_K30}"
+dataset="${DATASET:-Cifar10_NID1_02}"
 goal="${GOAL:-}"
 root_plot_args=(--results-dir "$root/results" --dataset "$dataset")
-selection_fraction="${SELECTION_FRACTION:-.2}"
+selection_fraction="${SELECTION_FRACTION:-.5}"
 read -r -a client_cases <<< "${CLIENT_CASES:-}"
 read -r -a scenario_cases <<< "${SCENARIO_CASES:-}"
 for entry in "${client_cases[@]}"; do root_plot_args+=(--client-case "$entry"); done
@@ -119,10 +123,17 @@ PY
         "$PYTHON" main.py -algo "$algorithm" -data "$partition" -go "$run_goal" \
             -m "${MODEL:-ResNet10}" -dev "${DEVICE:-cuda}" -did "${DEVICE_ID:-0}" \
             -nc "$clients" -ncl "$classes" --scenario "$scenario" \
-            -gr "${NUM_ROUNDS:-100}" -ls "${LOCAL_EPOCHS:-10}" -lbs "${BATCH_SIZE:-64}" \
+            -gr "${NUM_ROUNDS:-50}" -ls "${LOCAL_EPOCHS:-10}" -lbs "${BATCH_SIZE:-64}" \
             -jr "$selection_fraction" -lr "${LEARNING_RATE:-.01}" \
             -eg "${EVAL_GAP:-1}" --policy-seed "${POLICY_SEED:-66}" "$@"
     )
+}
+
+run_fedload() {
+    local partition="$1" run_goal="$2" plot_samples="$3"
+    shift 3
+    run_training FedLoad "$partition" "$run_goal-fedload" "$@" \
+        --fedsc-plot-samples "$plot_samples"
 }
 
 run_comparison() {
@@ -131,12 +142,19 @@ run_comparison() {
     run_training FedSC "$partition" "$run_goal" "$@" --fedsc-plot-samples "$plot_samples"
     run_training FedSC "$partition" "$run_goal-fedavg" "$@" --fedsc-no-semantics \
         --fedsc-plot-samples "$plot_samples" --fedsc-landscape-points "$landscape_points"
-    run_training FedLoad "$partition" "$run_goal-fedload" "$@" --fedsc-protocol \
-        --fedsc-plot-samples "$plot_samples"
+    run_fedload "$partition" "$run_goal" "$plot_samples" "$@"
 }
 
 if (( ! plot_only )); then
     goal="${goal:-fedsc-$(date +%Y%m%d-%H%M%S)-$$}"
+    if (( fedsc_only )); then
+        run_training FedSC "$dataset" "$goal" --fedsc-plot-samples "${PLOT_SAMPLES:-2000}" "$@"
+        exit 0
+    fi
+    if (( fedload_only )); then
+        run_fedload "$dataset" "$goal" "${PLOT_SAMPLES:-2000}"
+        exit 0
+    fi
     run_comparison "$dataset" "$goal" "${PLOT_SAMPLES:-2000}" "${LANDSCAPE_POINTS:-11}"
 
     if [[ "${PAPER_SWEEPS:-0}" == "1" ]]; then

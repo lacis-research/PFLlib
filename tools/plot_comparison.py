@@ -172,6 +172,7 @@ def main():
     evaluation_types = {}
     variant_types = {}
     sources = []
+    embedding_panels = []
     for algorithm in algorithms:
         prefix = f'{args.dataset}_{algorithm}_{args.goal}_'
         pattern = re.compile(re.escape(prefix) + r'(\d+)\.h5$')
@@ -193,6 +194,13 @@ def main():
             missing = set(args.runs) - {run for run, _ in matching}
             if missing:
                 parser.error(f'{algorithm}: missing repetitions {sorted(missing)}.')
+        for run, path in matching:
+            if (path.parent / 'embeddings.npz').is_file():
+                title = style(algorithm)[0]
+                if len(matching) > 1:
+                    title += f' (execução {run})'
+                embedding_panels.append((title, path))
+                break
         lengths = []
         policy_count = 0
         for run, path in matching:
@@ -248,6 +256,10 @@ def main():
     render_reference_comparison(global_accuracy, policy_runs, output / 'plots', args.formats,
                                 evaluation_types=evaluation_types)
     render_global_metrics(metrics, evaluation_types, output / 'plots', args.formats)
+    if embedding_panels:
+        from plot_fedsc_paper import embedding_plot
+        embedding_plot(embedding_panels, output / 'plots', 'comparacao_tsne',
+                       columns=min(3, len(embedding_panels)), comparison_style=True)
     print('Costs include all recorded client work. Coverage differs by protocol; accumulated client time is not wall-clock duration.')
 
 

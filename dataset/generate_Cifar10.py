@@ -31,10 +31,11 @@ def generate_dataset(dir_path, num_clients, niid, balance, partition):
     transform = transforms.Compose(
         [transforms.ToTensor(), transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))])
 
+    rawdata_path = os.path.join(os.path.dirname(__file__), "Cifar10", "rawdata")
     trainset = torchvision.datasets.CIFAR10(
-        root=dir_path+"rawdata", train=True, download=True, transform=transform)
+        root=rawdata_path, train=True, download=True, transform=transform)
     testset = torchvision.datasets.CIFAR10(
-        root=dir_path+"rawdata", train=False, download=True, transform=transform)
+        root=rawdata_path, train=False, download=True, transform=transform)
     trainloader = torch.utils.data.DataLoader(
         trainset, batch_size=len(trainset.data), shuffle=False)
     testloader = torch.utils.data.DataLoader(

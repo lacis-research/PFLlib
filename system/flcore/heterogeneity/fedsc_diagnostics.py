@@ -17,12 +17,13 @@ def sampled_batches(client, train, limit):
 @torch.no_grad()
 def save_embeddings(server, path, limit):
     model = server.global_model.eval()
+    device = next(model.parameters()).device
     features, labels = [], []
     total = sum(client.test_samples for client in server.clients)
     for client in server.clients:
         count = round(limit * client.test_samples / max(total, 1))
         for x, y in sampled_batches(client, False, count):
-            inputs = [x[0].to(server.device), *x[1:]] if isinstance(x, list) else x.to(server.device)
+            inputs = [x[0].to(device), *x[1:]] if isinstance(x, list) else x.to(device)
             _, embedding = model.forward_with_features(inputs)
             features.append(embedding.cpu().numpy())
             labels.append(y.numpy())

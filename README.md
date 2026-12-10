@@ -511,19 +511,21 @@ cd ../system
 python main.py -data Cifar100 -algo HERAFL -m CNN -dev cpu
 ```
 
-Para executar HeraFL, FedLoad e FedAvg e gerar a comparação em PNG, use `start.sh`
+Para executar HERAFL, FedLoad e FedAvg e gerar a comparação em PNG, use `start.sh`
 a partir de `PFLlib/`. O script ativa automaticamente o ambiente Conda `pfllib`:
 
 ```bash
 ./start.sh
-DATASET=cifar100 NUM_CLIENTS=20 DEVICE=cuda ./start.sh
+DATASET=cifar100 DEVICE=cuda ./start.sh
 NUM_ROUNDS=1 LOCAL_EPOCHS=1 DEVICE=cpu ./start.sh
 ALGORITHMS=HERAFL STRAGGLER_PREDICTOR=false ./start.sh
 ```
 
-O `start.sh` usa o setup do artigo FedLoad: CIFAR-10/VGG11, IID, 30 clientes,
-6 participantes por rodada (`SELECTION_FRACTION=0.2`), 5 épocas locais como
-adaptação das 5 iterações locais do artigo, 10 braços `linspace(0.5, 1, 10)`,
+O script prepara uma partição nativa compartilhada, com 10 clientes por padrão.
+
+O `start.sh` usa CIFAR-10/VGG11, IID, 10 clientes, 5 participantes por
+rodada (`SELECTION_FRACTION=0.5`) e 10 épocas locais por padrão. A configuração
+do bandit segue o artigo FedLoad, com 10 braços `linspace(0.5, 1, 10)`,
 alpha 0.5, beta 0.75, janela de largura de banda 10 e pesos 0.6/0.1/0.3.
 O preset `paper` usa capacidades de rede em {75, 25, 5} Mbps, throughput
 uniforme entre 1 e a capacidade, frequência entre 1 e 2, ciclos por amostra
@@ -539,7 +541,7 @@ HeraFL permanece na comparação como extensão ao estudo original, que não o a
 `LEARNING_RATE`, `POLICY_SEED` e `RESOURCE_PRESET` permitem sobrescritas.
 O preset `mininet` preserva os perfis anteriores. Os defaults de `main.py`
 permanecem independentes; o `start.sh` passa explicitamente o setup do artigo.
-O `start.sh` ativa `--aligned-comparison` para os três algoritmos: exatamente
+O `start.sh` ativa `--aligned-comparison` para HERAFL, FedLoad e FedAvg: exatamente
 `NUM_ROUNDS` rodadas síncronas, avaliação após agregação, mesmos participantes
 por rodada e mesmos perfis completos, inclusive limites de normalização.
 Por padrão, `WAIT_FOR_ALL=1` ativa `--wait-for-all`: a agregação espera todas
@@ -573,6 +575,12 @@ Alterar esses parâmetros pode regenerar as partições existentes.
 `MODEL`, `BATCH_SIZE`, `LOCAL_EPOCHS`, `SELECTION_FRACTION`, `DEVICE_ID`, `GOAL`
 e `COMPARE=0`. Cada chamada cria um `GOAL` próprio para comparar somente seus
 resultados. Argumentos adicionais são repassados ao `main.py`.
+
+O `start.sh` salva embeddings do modelo global final a partir de uma amostra
+do conjunto de teste e gera um painel t-SNE por algoritmo em
+`results/comparison/<comparação>/plots/comparacao_tsne.png`.
+`PLOT_SAMPLES` define o total aproximado de amostras (padrão 2000, ou 0 para
+desativar a coleta). `--compare-only` reutiliza os embeddings já salvos.
 
 No `main.py`, o modelo padrão é a CNN nativa do PFLlib. O número de clientes, o número de
 classes e o cenário são lidos do `config.json` produzido pelo gerador; parâmetros
@@ -748,12 +756,14 @@ clientes.
 ### Comparação com FedAvg e FedLOAD
 
 O script ativa o Conda `pfllib` e executa FedSC, o controle FedAvg e FedLOAD
-com a mesma partição, inicialização, sequência de clientes, ResNet10, aumento
-de dados e hiperparâmetros do SGD. O FedLOAD escolhe a retenção via LinUCB,
-treina submodelos podados e recria o otimizador a cada rodada. A acurácia
-usada na recompensa é medida no treino, reservando o teste para avaliação.
-Por padrão, usa a partição non-IID `Cifar10_NID1_02_K30`, com 30 clientes
-e 6 selecionados por rodada (`SELECTION_FRACTION=0.2`). Se ela estiver
+na mesma partição, com as mesmas configurações de participação, rodadas,
+épocas locais, lote e taxa de aprendizado. O FedLOAD usa seu fluxo nativo,
+com seleção de clientes, otimizador, prazo de rodada e recompensa próprios.
+Ele escolhe a retenção via LinUCB, treina submodelos podados e usa a acurácia
+de teste local na recompensa. O modelo padrão é ResNet10, com o stem CIFAR
+no FedSC e no controle FedAvg e o stem padrão do PFLlib no FedLOAD.
+Por padrão, usa a partição non-IID `Cifar10_NID1_02`, com 10 clientes
+e 5 selecionados por rodada (`SELECTION_FRACTION=0.5`). Se ela estiver
 ausente, o script a gera a partir do
 cache local em `dataset/Cifar10/rawdata`, usando Dirichlet com α=0,2 e
 semente de partição 66 sobre os 50.000 exemplos oficiais de treino. Os 10.000
@@ -766,6 +776,10 @@ de exemplos a cada cliente. Para testar com a partição IID existente, use `DAT
 GOAL=fedsc-nid1 ./run_fedsc.sh
 GOAL=fedsc-nid1 ./run_fedsc.sh --plot-only
 ```
+
+A comparação usa 50 rodadas por padrão. Para executar apenas o FedLOAD
+com a mesma partição NID1 e os mesmos parâmetros, use
+`GOAL=fedload-nid1 ./run_fedsc.sh --fedload-only`.
 
 Os PNGs ficam em `results/comparison/<dataset>_<goal>_paper/`. A execução
 base gera curvas de acurácia, perda e AUC por rodada e um t-SNE final
@@ -825,5 +839,12 @@ tem protótipos na referência, seus exemplos contribuem apenas com entropia
 cruzada. Se todos os histogramas forem uniformes, o termo de discrepância
 contribui com zero para os pesos.
 
-O ponto de entrada `ALGORITHMS=FedSC ./start.sh` também está disponível para
-experimentos com as partições preparadas pelo fluxo padrão.
+O `./run_fedsc.sh --fedsc-only` usa os parâmetros da própria chamada e tem
+seus próprios valores padrão.
+
+Use `--fedsc-cpdr-weight` para ajustar a contribuição da CPDR. O padrão é
+`1.0`; com `0`, o FedSC mantém apenas a RPCL como termo semântico.
+
+```bash
+./run_fedsc.sh --fedsc-only --fedsc-cpdr-weight 0.03
+```
