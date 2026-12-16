@@ -25,9 +25,10 @@ conda activate pfllib
 
 # Usa o Python do ambiente ativado, salvo sobrescrita explícita.
 PYTHON="${PYTHON:-python}"
-DATASET="${DATASET:-cifar10}" # MNIST, Cifar10, Cifar100, Cinic10, FashionMNIST
-SCENARIO="${SCENARIO:-non-iid}"
+DATASET="${DATASET:-MNIST}" # MNIST, Cifar10, Cifar100, Cinic10, FashionMNIST
+SCENARIO="${SCENARIO:-iid}"
 NUM_ROUNDS="${NUM_ROUNDS:-100}"
+TIMES="${TIMES:-3}" # Repetições por algoritmo. Exemplo: ./start.sh --times 100
 NUM_CLIENTS="${NUM_CLIENTS:-30}"
 SELECTION_FRACTION="${SELECTION_FRACTION:-.2}"
 LOCAL_EPOCHS="${LOCAL_EPOCHS:-10}"
@@ -126,6 +127,23 @@ if [[ "$COMPARE_ONLY" == "1" ]]; then
     exec "$PYTHON" tools/plot_comparison.py "${comparison_args[@]}" "$@"
 fi
 
+extra_args=()
+while (( $# )); do
+    case "$1" in
+        --times|-t)
+            TIMES="${2:-}"
+            if (( $# > 1 )); then shift; fi
+            ;;
+        --times=*|-t=*) TIMES="${1#*=}" ;;
+        *) extra_args+=("$1") ;;
+    esac
+    shift
+done
+if [[ ! "$TIMES" =~ ^[1-9][0-9]*$ ]]; then
+    echo "--times exige um inteiro positivo." >&2
+    exit 1
+fi
+
 # Falha antes de preparar dados se a configuração semântica for incompatível.
 for algorithm in "${algorithms[@]}"; do
     if [[ "$algorithm" == "HERAFL" ]]; then
@@ -159,7 +177,7 @@ dataset_config="$("$PYTHON" tools/prepare_dataset.py --dataset "$DATASET" --scen
 read -r dataset_clients dataset_classes DATASET <<< "$dataset_config"
 
 common_args=( 
-    -data "$DATASET" -m "$MODEL" -gr "$NUM_ROUNDS"
+    -data "$DATASET" -m "$MODEL" -gr "$NUM_ROUNDS" --times "$TIMES"
     -nc "$dataset_clients" -ncl "$dataset_classes"
     -jr "$SELECTION_FRACTION" -ls "$LOCAL_EPOCHS" -lbs "$BATCH_SIZE" -eg "$EVAL_GAP"
     --policy-seed "$POLICY_SEED"
@@ -202,7 +220,7 @@ for algorithm in "${algorithms[@]}"; do
         fi
     fi
     "$PYTHON" main.py "${common_args[@]}" "${algorithm_args[@]}" -algo "$algorithm" \
-        "$@"
+        "${extra_args[@]}"
 done
 
 if [[ "$COMPARE" == "1" ]]; then
