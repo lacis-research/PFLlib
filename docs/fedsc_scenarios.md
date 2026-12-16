@@ -10,45 +10,30 @@ O FedSC dessa versão prepara os dados uma vez antes das rodadas. Não possui
 drift temporal, detector de drift ou cenário `step` funcional. A integração
 mantém esse comportamento. São cenários de heterogeneidade de rótulos.
 
-## Executar
+## Preparação separada
 
-Na raiz do PFLlib, com uma base existente em `dataset/Cifar10/`:
-
-```bash
-DATA_PROTOCOL=fedsc DATASET=Cifar10 NUM_CLIENTS=30 \
-FEDSC_ALPHA=0.05 FEDSC_IMB_FACTOR=0.1 FEDSC_SEED=66 \
-ALGORITHMS="HERAFL FedLoad FedAvg" ./start.sh
-```
-
-Para HERA-FL, o launcher portátil também está disponível:
+O [start.sh](../start.sh) atual não lê `DATA_PROTOCOL`, `FEDSC_ALPHA`,
+`FEDSC_IMB_FACTOR` ou `FEDSC_SEED`. O [exemplo](../examples/run_hera_shift.sh)
+exporta essas variáveis, mas delega ao mesmo script. Isso não ativa o cenário.
+A partir da raiz, com base CIFAR-10 compatível e saída nova, use o
+[preparador](../tools/prepare_hera_shift.py) diretamente.
 
 ```bash
-HERA_ROUNDS=1 HERA_LOCAL_EPOCHS=1 bash examples/run_hera_shift.sh
+python tools/prepare_hera_shift.py --source-dataset dataset/Cifar10 \
+  --output-dir dataset/Cifar10FedSC_exemplo --num-clients 30 \
+  --alpha 0.05 --imb-factor 0.1 --seed 66
 ```
 
-Sem essas duas variáveis, o exemplo executa 200 rodadas e 5 épocas locais.
-`DEVICE=cpu` permite execução sem GPU. `start.sh` mantém seus próprios
-padrões de rodadas/épocas; `NUM_ROUNDS` e `LOCAL_EPOCHS` os substituem.
+Para consumir a saída, execute `main.py` em `system/` com
+`-data Cifar10FedSC_exemplo -nc 30 -ncl 10` e os demais
+[argumentos do experimento](herafl/parametros.md). O nome de saída é explícito.
+A opção de comparação do script resolve o nome da partição nativa.
 
-| Parâmetro | Padrão | Efeito |
-| --- | --- | --- |
-| `DATA_PROTOCOL` | `native` | `fedsc` ativa a preparação integrada |
-| `FEDSC_ALPHA` | `0.05` | Concentração Dirichlet; menor tende a aumentar heterogeneidade |
-| `FEDSC_IMB_FACTOR` | `0.1` | Fator exponencial entre classes, em `(0, 1]` |
-| `FEDSC_SEED` | `66` | Seleção das amostras e particionamento |
-| `POLICY_SEED` | `42` | Seed do treinamento; independente da preparação |
-
-`NUM_CLIENTS` deve coincidir com a base de origem e ser pelo menos 10.
+`--num-clients` deve coincidir com a base de origem e ser pelo menos 10.
 A entrada precisa ter `config.json`, `train/<cliente>.npz` e
 `test/<cliente>.npz`; cada teste local deve conter todas as classes, como
 no protocolo HERA anterior. Bases ausentes ou incompatíveis geram erro;
 o modo FedSC não regenera nem sobrescreve a base original.
-
-Cada combinação de parâmetros e conteúdo de origem gera um diretório
-`dataset/<Base>FedSC_<assinatura>/`. Repetir a configuração reutiliza as
-partições verificadas. Os três algoritmos recebem esse mesmo nome de dataset.
-`DATA_PROTOCOL=fedsc ... ./start.sh --compare-only` resolve o mesmo dataset,
-sem gerar partições nem treinar; use os parâmetros originais da preparação.
 
 ## Seleção das amostras
 
@@ -66,7 +51,7 @@ do FedSC. Os índices selecionados passam pelo mesmo `clients_indices`.
 Não há duplicação ou criação de imagens. O balanceamento final iguala
 aproximadamente o total de exemplos por cliente, sem igualar as classes.
 
-`FEDSC_IMB_FACTOR=1` remove a redução exponencial. Em uma base com classes
+`--imb-factor 1` remove a redução exponencial. Em uma base com classes
 de tamanhos diferentes, ainda pode cortar as classes acima da média:
 esse é o comportamento original do FedSC. Para preservar **todo** o treino
 com apenas Dirichlet, continue usando `tools/prepare_hera_shift.py` sem
@@ -102,7 +87,7 @@ contagens por classe globais e locais, total selecionado/excluído e
 `temporal_drift=false`. `indices.json` registra os índices usados por cliente,
 os excluídos e os intervalos correspondentes aos arquivos originais.
 A configuração do dataset é copiada para os resultados dos três algoritmos
-no modo de comparação. HERA-FL mantém as métricas de classes vistas/ausentes.
+no modo de comparação. A decomposição por classes vistas e ausentes pertence ao caminho parameters do HeraFL.
 
 ```bash
 conda activate pfllib

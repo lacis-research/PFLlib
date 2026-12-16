@@ -25,10 +25,10 @@ conda activate pfllib
 
 # Usa o Python do ambiente ativado, salvo sobrescrita explícita.
 PYTHON="${PYTHON:-python}"
-DATASET="${DATASET:-mnist}" # MNIST, Cifar10, Cifar100, Cinic10, FashionMNIST
+DATASET="${DATASET:-cifar10}" # MNIST, Cifar10, Cifar100, Cinic10, FashionMNIST
 SCENARIO="${SCENARIO:-non-iid}"
 NUM_ROUNDS="${NUM_ROUNDS:-100}"
-NUM_CLIENTS="${NUM_CLIENTS:-10}"
+NUM_CLIENTS="${NUM_CLIENTS:-30}"
 SELECTION_FRACTION="${SELECTION_FRACTION:-.2}"
 LOCAL_EPOCHS="${LOCAL_EPOCHS:-10}"
 BATCH_SIZE="${BATCH_SIZE:-64}"

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 1260" role="img" aria-labelledby="title desc">
+<title id="title">HeraFL v3 · Fluxograma do treinamento</title>
+<desc id="desc">O servidor atribui retenções, os clientes treinam e o servidor agrega apenas respostas aceitas. O ciclo continua até a parada.</desc>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#415675"/></marker></defs>
+<rect width="940" height="1260" fill="#f8fafc"/>
+<g font-family="DejaVu Sans, sans-serif" text-anchor="middle" fill="#142b46">
+<text x="470" y="39" font-size="26" font-weight="700" fill="#142b46">HeraFL v3  /  Treinamento global com protótipos</text>
+<text x="470" y="68" font-size="15" font-weight="500" fill="#142b46">Servidor em azul   •   Cliente em verde   •   Decisões em âmbar   •   Estado compartilhado em lilás</text>
+<rect x="160" y="93" width="540" height="66" rx="12" fill="#eaf1ff" stroke="#2857a1" stroke-width="1.6"/>
+<text x="430" y="122" font-size="17" font-weight="700" fill="#2857a1">1   Preparar dados e inicializar a rede</text>
+<text x="430" y="145" font-size="15" font-weight="500" fill="#142b46">Separar treino, validação e teste por cliente</text>
+<rect x="160" y="193" width="540" height="66" rx="12" fill="#eaf1ff" stroke="#2857a1" stroke-width="1.6"/>
+<text x="430" y="222" font-size="17" font-weight="700" fill="#2857a1">2   Sortear participantes e copiar o banco</text>
+<text x="430" y="245" font-size="15" font-weight="500" fill="#142b46">Congelar os pesos e as referências da rodada</text>
+<rect x="160" y="293" width="540" height="66" rx="12" fill="#eaf1ff" stroke="#2857a1" stroke-width="1.6"/>
+<text x="430" y="322" font-size="17" font-weight="700" fill="#2857a1">3   Atribuir retenções antes de treinar</text>
+<text x="430" y="345" font-size="15" font-weight="500" fill="#142b46">LinUCB de recursos ou semântico conforme o histórico</text>
+<rect x="210" y="393" width="440" height="66" rx="12" fill="#fff2db" stroke="#9c5208" stroke-width="1.6"/>
+<text x="430" y="422" font-size="17" font-weight="700" fill="#9c5208">4   Próximo cliente selecionado</text>
+<text x="430" y="445" font-size="15" font-weight="500" fill="#142b46">Há algum braço viável?</text>
+<rect x="160" y="493" width="540" height="66" rx="12" fill="#dcf7f0" stroke="#00776c" stroke-width="1.6"/>
+<text x="430" y="522" font-size="17" font-weight="700" fill="#00776c">5   Podar o modelo global e treinar</text>
+<text x="430" y="545" font-size="15" font-weight="500" fill="#142b46">CE com RPCL e CPDR quando há referências válidas</text>
+<rect x="160" y="593" width="540" height="66" rx="12" fill="#dcf7f0" stroke="#00776c" stroke-width="1.6"/>
+<text x="430" y="622" font-size="17" font-weight="700" fill="#00776c">6   Extrair indicadores e medir validação</text>
+<text x="430" y="645" font-size="15" font-weight="500" fill="#142b46">Enviar pesos podados, protótipos e telemetria</text>
+<rect x="160" y="693" width="540" height="66" rx="12" fill="#eaf1ff" stroke="#2857a1" stroke-width="1.6"/>
+<text x="430" y="722" font-size="17" font-weight="700" fill="#2857a1">7   Registrar recursos e classificar a resposta</text>
+<text x="430" y="745" font-size="15" font-weight="500" fill="#142b46">Guardar para agregação se ativo e dentro do prazo</text>
+<rect x="210" y="793" width="440" height="66" rx="12" fill="#fff2db" stroke="#9c5208" stroke-width="1.6"/>
+<text x="430" y="822" font-size="17" font-weight="700" fill="#9c5208">Restam participantes?</text>
+<text x="430" y="845" font-size="15" font-weight="500" fill="#142b46">Processar na ordem do sorteio</text>
+<rect x="160" y="893" width="540" height="66" rx="12" fill="#f2eafb" stroke="#8451a2" stroke-width="1.6"/>
+<text x="430" y="922" font-size="17" font-weight="700" fill="#8451a2">8   Atualizar políticas e agregar os aceitos</text>
+<text x="430" y="945" font-size="15" font-weight="500" fill="#142b46">Sem aceites, manter pesos e banco anteriores</text>
+<rect x="160" y="993" width="540" height="66" rx="12" fill="#eaf1ff" stroke="#2857a1" stroke-width="1.6"/>
+<text x="430" y="1022" font-size="17" font-weight="700" fill="#2857a1">9   Avaliar nas rodadas programadas</text>
+<text x="430" y="1045" font-size="15" font-weight="500" fill="#142b46">Registrar métricas e salvar checkpoint se programado</text>
+<rect x="210" y="1093" width="440" height="66" rx="12" fill="#fff2db" stroke="#9c5208" stroke-width="1.6"/>
+<text x="430" y="1122" font-size="17" font-weight="700" fill="#9c5208">Atingiu o limite ou a parada antecipada?</text>
+<text x="430" y="1145" font-size="15" font-weight="500" fill="#142b46">Verificar após o registro da rodada</text>
+<rect x="160" y="1177" width="540" height="66" rx="12" fill="#f2eafb" stroke="#8451a2" stroke-width="1.6"/>
+<text x="430" y="1206" font-size="17" font-weight="700" fill="#8451a2">10   Exportar resultados</text>
+<text x="430" y="1229" font-size="15" font-weight="500" fill="#142b46">Modelo global, séries, relatórios e gráficos</text>
+<path d="M430 159v33" stroke="#415675" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M430 259v33" stroke="#415675" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M430 359v33" stroke="#415675" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M430 459v33" stroke="#415675" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M430 559v33" stroke="#415675" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M430 659v33" stroke="#415675" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M430 759v33" stroke="#415675" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M430 859v33" stroke="#415675" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M430 959v33" stroke="#415675" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M430 1059v33" stroke="#415675" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M430 1159v17" stroke="#415675" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<text x="460" y="1174" font-size="14" font-weight="500" fill="#142b46">Sim</text>
+<path d="M650 426H820V826H652" stroke="#415675" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<text x="731" y="414" font-size="15" font-weight="500" fill="#142b46">Não</text>
+<text x="460" y="482" font-size="14" font-weight="500" fill="#142b46">Sim</text>
+<text x="870" y="624" font-size="15" font-weight="500" fill="#142b46">Inviável</text>
+<path d="M210 826H105V426H208" stroke="#415675" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<text x="149" y="816" font-size="15" font-weight="500" fill="#142b46">Sim</text>
+<text x="461" y="882" font-size="14" font-weight="500" fill="#142b46">Não</text>
+<path d="M210 1126H40V226H158" stroke="#415675" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<text x="120" y="1115" font-size="15" font-weight="500" fill="#142b46">Não</text>
+</g></svg>

@@ -1,5 +1,19 @@
 # HeraFL com ciclo global e perdas do código oficial do FedSC
 
+## Guia da implementação de 16/12/2026
+
+O [start.sh local](../start.sh) inicia HeraFL, FedLoad e FedAvg em sequência. A configuração analisada usa MNIST não IID, 30 clientes, seis por rodada, CNN, 100 rodadas, dez épocas locais, lote 64 e SGD com taxa 0,001. A recompensa usa 20% do treino nativo reservado por cliente. O restante participa do treinamento e define o peso de agregação.
+
+- **[Fluxograma e explicação dos módulos](herafl/modulos.md)**
+- [Protótipos do HeraFL, da representação local ao uso na rodada seguinte](herafl/prototipos.md)
+- [Arquitetura, pseudocódigos e seis diagramas](herafl_execution_flow.md)
+- [Formulação matemática, política, perdas e custos](herafl/matematica.md)
+- [Tabela de hiperparâmetros e opções inativas](herafl/parametros.md)
+- [Particionamento, reprodução, métricas e execução curta](herafl/experimentos.md)
+- [Revisão crítica, prioridades, testes e limitações](herafl/revisao.md)
+
+O fluxo anterior descrevia seleção estratificada, pisos de retenção e preditor de atraso. A versão atual sorteia participantes uniformemente e escolhe larguras por LinUCB. O servidor de protótipos implementa seu próprio ciclo. O [diagnóstico v2](herafl_loss_diagnostic.md), o [registro de alterações](alteracoes_herafl.md), o [experimento de classes ausentes](herafl_class_shift.md) e os [cenários FedSC](fedsc_scenarios.md) documentam outras versões ou preparações.
+
 ## Configuração padrão
 
 O `start.sh` usa `HERA_COMMUNICATION=prototypes`, `HERA_PROTOTYPE_KIND=relational`
@@ -8,8 +22,7 @@ semântica; **esse modo transmite pesos e protótipos**. Cada participante parte
 do modelo global da rodada, e o servidor agrega os pesos recebidos.
 
 Referência executável: `../FedSC`, commit
-`a04dc8e630706a0c3f12f716c45857ead95a4940`. Por decisão explícita do usuário,
-o código oficial prevalece nas divergências em relação ao
+`a04dc8e630706a0c3f12f716c45857ead95a4940`. A implementação local prioriza o comportamento registrado desse código nas divergências em relação ao
 [PDF do FedSC](https://arxiv.org/abs/2506.21012).
 A poda estruturada, a seleção de retenções por LinUCB, a validação para recompensa
 e os perfis de recursos continuam sendo extensões do HeraFL. Não é uma reprodução
@@ -71,7 +84,7 @@ inventar outro esquema de pesos ou perda. A primeira rodada sem referências e
 as ablações que desativam RPCL não exigem negativos.
 
 O modo `simple` permanece uma ablação, e `parameters` mantém o alinhamento
-normalizado anterior. A construção do banco e as perdas relacionais foram
+normalizado anterior. Segundo o registro histórico de outubro, a construção do banco e as perdas relacionais foram
 comparadas numericamente, incluindo gradientes, com o código local dos autores
 em CUDA (`tests/test_fedsc_official.py`). O checkout externo não é necessário
 para treinar; é necessário somente para os testes de paridade.
@@ -90,7 +103,7 @@ O HDF5 registra `evaluation_type=global_model`, `rs_test_acc`, `rs_train_loss`,
 a AUC é a micro-AUC por cliente ponderada pelo tamanho do teste. A loss global
 é CE avaliada no **treino**, não a perda composta de otimização.
 
-Cada execução exporta `global_model.pt` e os gráficos:
+Cada execução global v3 bem-sucedida exporta `global_model.pt` e os gráficos:
 
 - `global_accuracy_per_round_comparison.png`;
 - `global_train_loss_per_round_comparison.png`;
@@ -131,14 +144,14 @@ HERA_COMMUNICATION=parameters ./start.sh
 
 Ao chamar `system/main.py` diretamente, use `--hera-communication prototypes
 --hera-prototype-kind relational --reward-validation-fraction 0.2` além dos
-argumentos do experimento. RPCL/CPDR têm padrão 1 nesse modo; pesos zero continuam
+argumentos do experimento. Para igualar a política do script, inclua também `--hera-prototype-policy semantic --hera-semantic --hera-semantic-policy linucb --aligned-comparison --wait-for-all --detailed-evaluation` e os demais [valores do script](herafl/parametros.md). RPCL/CPDR têm padrão 1 nesse modo; pesos zero continuam
 aceitos para ablações. O armazenamento em RAM é padrão; `--hera-client-storage disk`
 descarrega clientes inativos para disco. Cache e checkpoints são removidos após
 exportação bem-sucedida, exceto checkpoints solicitados explicitamente.
 
 ## Verificação de integração e tempo (28/10/2026)
 
-Com o padrão do `start.sh` (CIFAR-10, CNN, 10 clientes, participação 0.6,
+Com o padrão histórico do `start.sh` naquela data (CIFAR-10, CNN, 10 clientes, participação 0.6,
 5 épocas locais, batch 64, LR 0.001, poda/LinUCB, RPCL=CPDR=1), a execução curta
 `ALGORITHMS=HERAFL NUM_ROUNDS=2 GOAL=diagnostic-fedsc-official-v3 DEVICE=cuda ./start.sh`
 terminou e exportou HDF5, política, modelo e três gráficos globais.

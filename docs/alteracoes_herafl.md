@@ -1,5 +1,7 @@
 # Alterações em relação à base HERA-FL
 
+Registro histórico do experimento de redistribuição. O [HeraFL atual](herafl.md) usa validação para recompensa e não ativa o preditor citado abaixo.
+
 Referência: commit cec3d1cfdf547848cf6c9720710de6bc2947e160, branch herafl.
 
 ## Comportamento experimental adicionado

@@ -34,12 +34,14 @@ Figure 1: An Example for FedAvg. You can create a scenario using `generate_DATA.
 ```
 ### FedLoad e HERAFL
 
+Para acompanhar uma rodada do HeraFL, consulte o [fluxo de execução](docs/herafl_execution_flow.md), a [configuração efetiva](docs/herafl/parametros.md) e a [auditoria da implementação](docs/herafl/revisao.md).
+
 **HeraFL atual:** [documentação completa do algoritmo](docs/herafl.md) — protocolos, equações, configuração, avaliação, memória, checkpoints e gráficos.
 
 HERA-FL: [distribuição Dirichlet e classes ausentes no treino local](docs/herafl_class_shift.md).
 Cenários FedSC implementados: [Dirichlet + cauda longa exponencial, execução e validação](docs/fedsc_scenarios.md).
 
-Adaptações nativas dos algoritmos de `mininetfed_iwcmc`, usando servidores, clientes, modelos e dados do PFLlib: [execução, perfis de recursos e limitações](docs/heterogeneous_algorithms.md).
+As adaptações de `mininetfed_iwcmc` usam servidores, clientes, modelos e dados do PFLlib. Consulte os [perfis de recursos](system/flcore/heterogeneity/profiles.py) e os [limites da simulação do HeraFL](docs/herafl/revisao.md).
 
 ### Key Features
 

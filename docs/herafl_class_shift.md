@@ -1,26 +1,27 @@
 # HERA-FL com Dirichlet e todas as imagens da base
 
-Para o cenário completo do FedSC, com cauda longa exponencial e integração
-ao `start.sh`, consulte [Cenários FedSC](fedsc_scenarios.md). O
-`examples/run_hera_shift.sh` agora executa esse cenário completo de forma
-portátil. O protocolo abaixo continua disponível no preparador ao omitir
-`--imb-factor`; os caminhos externos descritos abaixo são históricos.
+Este documento descreve o experimento histórico de redistribuição de treino.
+O [preparador](../tools/prepare_hera_shift.py) oferece a variante sem
+`--imb-factor` e os [cenários FedSC](fedsc_scenarios.md) com cauda longa.
+O [start.sh](../start.sh) atual usa o particionamento nativo mesmo quando
+chamado por [run_hera_shift.sh](../examples/run_hera_shift.sh).
+Consulte o [fluxo v3](herafl_execution_flow.md) para a execução padrão.
 
-Protocolo atual: `hera_dirichlet_full_data_v3`. A única mudança nos dados da
+Protocolo deste experimento: `hera_dirichlet_full_data_v3`. A única mudança nos dados da
 base é a atribuição das imagens de treino aos UEs pelo particionador Dirichlet
 original do FedSC. Todas as imagens de treino são preservadas e as classes ausentes surgem da amostragem.
 Cada teste local é copiado integralmente da base IID, sem alterações.
 
-## Condições preservadas
+## Condições preservadas no experimento histórico
 
 - Mesmas 45.000 imagens de treino, cada uma utilizada exatamente uma vez.
 - Mesmas 15.000 imagens de teste e os mesmos 500 exemplos por UE.
 - Mesmos pixels, rótulos, normalização e separação entre treino e teste.
 - Mesmos 30 UEs, VGG11, poda, LinUCB, preditor, recompensa e agregação.
 - Launcher completo: 200 rodadas, 5 épocas locais, 6/30 participantes,
-  batch64, LR0,0001, seed de execução42, perfis paper e wait-for-all.
+  lote 64, taxa 0,0001, semente de execução 42, perfis paper e wait-for-all.
 
-A seed66 e alpha0,05 controlam apenas a redistribuição dos dados. Cada UE
+A semente 66 e a concentração 0,05 controlam apenas a redistribuição dos dados. Cada UE
 recebe 1.500 imagens de treino pelo balanceamento final do próprio FedSC.
 As proporções de classes locais mudam; classes ausentes são observadas nos
 rótulos amostrados, sem uma quantidade obrigatória de classes por UE.
@@ -80,7 +81,7 @@ O launcher padrão executa200 rodadas; não é disparado ao gerar os dados.
 `SHIFT_GOAL` define o nome; por padrão é criado um identificador próprio.
 Não usar start.sh para gerar esse alias: chamar o gerador acima explicitamente.
 
-## Avaliação das classes locais
+## Avaliação das classes locais no caminho parameters
 
 Após treinar cada participante e antes de agregar, são registrados acertos,
 amostras e acurácia nas classes presentes/ausentes do treino real:
@@ -95,8 +96,9 @@ amostras antes de dividir. Não confundir essa avaliação dos submodelos locais
 com a avaliação do modelo global após agregação.
 
 O config dos resultados registra as classes reais por UE e a configuração
-completa dos dados. A recompensa continua usando a acurácia de todo o teste
-local, como na implementação anterior.
+completa dos dados. O uso de todo o teste para recompensa corresponde à
+execução histórica sem reserva. Com o script atual, a recompensa usa validação.
+O cliente de protótipos não gera a decomposição vistas/ausentes acima.
 
 ## Testes
 
