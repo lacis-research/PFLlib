@@ -42,7 +42,14 @@ def experiment_total(reports, metric, include_all=False):
     return sum(c['round_stats'][metric] for r in reports for c in r['clients'] if c.get('status', 'accepted') == 'accepted')
 
 
-def draw_lines(data, output, filename, title, ylabel, formats, labels=None):
+def set_percent_axis(ax, maximum):
+    ax.set_yticks(np.linspace(0, maximum, 11), labels=range(0, 101, 10))
+    ax.set_ylim(0, maximum)
+    if ax.get_ylabel() != "%":
+        ax.set_ylabel(f"{ax.get_ylabel()} (%)")
+
+
+def draw_lines(data, output, filename, title, ylabel, formats, labels=None, *, percentage=False):
     if not data:
         print(f'Notice: no data for {filename}.')
         return
@@ -57,6 +64,8 @@ def draw_lines(data, output, filename, title, ylabel, formats, labels=None):
         if len(repetitions) > 1:
             ax.fill_between(rounds, np.asarray(mean)-std, np.asarray(mean)+std, color=line.get_color(), alpha=0.15)
     ax.set(title=title, xlabel='Round', ylabel=ylabel)
+    if percentage:
+        set_percent_axis(ax, 1)
     ax.grid(alpha=0.3)
     ax.legend()
     fig.tight_layout()
@@ -146,12 +155,16 @@ def render_local_test_metrics(policy_runs, output, formats=('png',)):
                 'New local-test-v2 runs verify order-independent hashes.\n')
         print('Notice: ' + note.strip())
         (output / 'local_test_comparison_notes.txt').write_text(note, encoding='utf-8')
+    local_metrics = {}
     for metric, filename, title, ylabel in [
         ('correct', 'local_test_accuracy_per_round_comparison', 'Acurácia de teste dos modelos locais', 'Acurácia'),
         ('loss_sum', 'local_test_loss_per_round_comparison', 'Loss de teste dos modelos locais', 'Entropia cruzada'),
         ('auc', 'local_test_auc_per_round_comparison', 'AUC de teste dos modelos locais', 'Micro-AUC por cliente, ponderada por amostras')]:
         data = matched_local_accuracy(policy_runs, metric=metric, strict=True)
-        draw_lines(data, output, filename, title + ' — ' + ' × '.join(policy_runs), ylabel, formats)
+        local_metrics[metric] = data
+        draw_lines(data, output, filename, title + ' — ' + ' × '.join(policy_runs), ylabel, formats,
+                   percentage=metric in ('correct', 'auc'))
+    return local_metrics
 
 
 def matched_local_accuracy(policy_runs, metric="correct", strict=False):

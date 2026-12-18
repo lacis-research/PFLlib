@@ -19,6 +19,18 @@ import test_heterogeneous_algorithms as native
 
 
 class VGGSemanticTests(unittest.TestCase):
+    @torch.no_grad()
+    def test_grayscale_mnist_inputs(self):
+        x = torch.randn(2, 1, 28, 28)
+        for cls in (VGG11, VGG16):
+            with self.subTest(model=cls.__name__):
+                model = cls().eval()
+                self.assertEqual(model(x).shape, (2, 10))
+                client, _ = prune_model(model, 0.75, preserve_representation=True)
+                logits, features = client.train().forward_with_features(x)
+                self.assertEqual(logits.shape, (2, 10))
+                self.assertEqual(features.shape, (2, 4096))
+
     def test_full_width_features_legacy_path_rng_and_checkpoint_keys(self):
         for cls in (VGG11, VGG16):
             with self.subTest(model=cls.__name__):

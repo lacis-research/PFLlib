@@ -84,3 +84,19 @@ class GlobalMetricTests(unittest.TestCase):
         with TemporaryDirectory() as tmp, patch('plot_comparison.draw') as draw:
             render_global_metrics(metrics, {'HERAFL': 'global_model', 'FedLoad': 'global_model'}, Path(tmp))
             self.assertEqual(set(draw.call_args_list[0].args[0]), {'HERAFL', 'FedLoad'})
+
+
+class FinalSummaryTests(unittest.TestCase):
+    def test_last_round_per_run_and_sample_deviation(self):
+        from plot_comparison import metric_summary
+        self.assertEqual(metric_summary([{5: .8, 1: .1}, {2: .9}], 100), ('85.00 ± 7.07', 2))
+        self.assertEqual(metric_summary([{1: .12345}], decimals=4), ('0.1235', 1))
+        self.assertEqual(metric_summary([]), ('—', 0))
+
+    def test_each_run_has_equal_weight_even_with_different_lengths(self):
+        from plot_comparison import metric_summary
+        import numpy as np
+        runs = [{1: .2, 2: .8}, {1: .9}]
+        self.assertEqual(metric_summary(runs, 100, reducer=max), ('85.00 ± 7.07', 2))
+        self.assertEqual(metric_summary(runs, 100, reducer=min), ('55.00 ± 49.50', 2))
+        self.assertEqual(metric_summary(runs, 100, reducer=np.mean), ('70.00 ± 28.28', 2))

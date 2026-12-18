@@ -28,10 +28,11 @@ PYTHON="${PYTHON:-python}"
 DATASET="${DATASET:-MNIST}" # MNIST, Cifar10, Cifar100, Cinic10, FashionMNIST
 SCENARIO="${SCENARIO:-iid}"
 NUM_ROUNDS="${NUM_ROUNDS:-100}"
-TIMES="${TIMES:-3}" # Repetições por algoritmo. Exemplo: ./start.sh --times 100
+TIMES="${TIMES:-2}" # Repetições por algoritmo. Exemplo: ./start.sh --times 100
 NUM_CLIENTS="${NUM_CLIENTS:-30}"
 SELECTION_FRACTION="${SELECTION_FRACTION:-.2}"
-LOCAL_EPOCHS="${LOCAL_EPOCHS:-10}"
+CLIENT_DROP_RATE="${CLIENT_DROP_RATE:-0.8}" # Fração dos clientes selecionados que treinam e não enviam a atualização (0.2 = 20%)
+LOCAL_EPOCHS="${LOCAL_EPOCHS:-5}"
 BATCH_SIZE="${BATCH_SIZE:-64}"
 EVAL_GAP="${EVAL_GAP:-1}"
 MODEL="${MODEL:-cnn}" # use MODEL=VGG16 ./start.sh para o experimento com VGG16
@@ -180,6 +181,7 @@ common_args=(
     -data "$DATASET" -m "$MODEL" -gr "$NUM_ROUNDS" --times "$TIMES"
     -nc "$dataset_clients" -ncl "$dataset_classes"
     -jr "$SELECTION_FRACTION" -ls "$LOCAL_EPOCHS" -lbs "$BATCH_SIZE" -eg "$EVAL_GAP"
+    -cdr "$CLIENT_DROP_RATE"
     --policy-seed "$POLICY_SEED"
     --resource-preset "$RESOURCE_PRESET" --experiment-id "${GOAL}_${MODEL}"
     --pruning-arms "${pruning_arms[@]}"

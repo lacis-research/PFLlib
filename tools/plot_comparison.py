@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare native PFLlib HDF5 metrics and optional heterogeneous-policy logs."""
 import argparse
+import csv
 import json
 import re
 from pathlib import Path
@@ -10,7 +11,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
-from comparison_metrics import render_reference_comparison, style
+from comparison_metrics import render_local_test_metrics, set_percent_axis, style
 
 
 METRICS = {
@@ -39,7 +40,7 @@ def summarize(series):
     return np.asarray(rounds), np.asarray(mean), np.asarray(std)
 
 
-def draw(data, title, ylabel, output, formats):
+def draw(data, title, ylabel, output, formats, *, percent_max=None):
     fig, ax = plt.subplots(figsize=(8, 4.8))
     for algorithm, repetitions in data.items():
         rounds, mean, std = summarize(repetitions)
@@ -47,6 +48,8 @@ def draw(data, title, ylabel, output, formats):
         if len(repetitions) > 1:
             ax.fill_between(rounds, mean - std, mean + std, color=line.get_color(), alpha=0.16)
     ax.set(title=title, xlabel='Rodada', ylabel=ylabel)
+    if percent_max is not None:
+        set_percent_axis(ax, percent_max)
     ax.grid(alpha=0.25)
     ax.legend()
     fig.tight_layout()
@@ -67,7 +70,8 @@ def render_global_metrics(metrics, evaluation_types, output, formats=('png',)):
         data = {a: runs for a, runs in metrics.get(key, {}).items()
                 if evaluation_types.get(a) == 'global_model' and any(runs)}
         if data:
-            draw(data, title, ylabel, output / filename, formats)
+            draw(data, title, ylabel, output / filename, formats,
+                 percent_max=METRICS[key][2] if key in ('rs_test_acc', 'rs_test_auc') else None)
         else:
             print(f'Notice: no global model data for {filename}.')
 
@@ -132,6 +136,55 @@ def comparison_directory_name(algorithms, dataset, goal, sources):
     scenario = '+'.join(sorted(scenarios)) or 'scenario-unknown'
     model = '+'.join(sorted(models)) or 'model-unknown'
     return '__vs__'.join(algorithms) + f'_{safe(dataset)}_{safe(scenario)}_{safe(model)}_{safe(goal)}'
+
+
+def metric_summary(runs, scale=1, decimals=2, reducer=None):
+    values = [(series[max(series)] if reducer is None else reducer(list(series.values()))) * scale
+              for series in runs if series]
+    if not values:
+        return '—', 0
+    result = f'{np.mean(values):.{decimals}f}'
+    if len(values) > 1:
+        result += f' ± {np.std(values, ddof=1):.{decimals}f}'
+    return result, len(values)
+
+
+def write_final_metrics(output, metrics, evaluation_types, local):
+    header = ['Modelo', 'Algoritmo', 'Estatística', 'Acurácia (%)', 'Loss', 'AUC (%)', 'n']
+    rows = []
+    for model, data, keys, acc_scale in [
+        ('Global', metrics, ('rs_test_acc', 'rs_train_loss', 'rs_test_auc'), 1),
+        ('Local', local, ('correct', 'loss_sum', 'auc'), 100),
+    ]:
+        for algorithm, protocol in evaluation_types.items():
+            if model == 'Global' and protocol != 'global_model':
+                continue
+            for statistic, reducers in [
+                ('Final', (None, None, None)),
+                ('Melhor', (max, min, max)),
+                ('Média', (np.mean, np.mean, np.mean)),
+            ]:
+                summaries = [
+                    metric_summary(data.get(key, {}).get(algorithm, []), factor, digits, reducer)
+                    for key, factor, digits, reducer in zip(keys, (acc_scale, 1, 100), (2, 4, 2), reducers)
+                ]
+                values, counts = zip(*summaries)
+                if any(counts):
+                    n = str(counts[0]) if len(set(counts)) == 1 else '/'.join(map(str, counts))
+                    rows.append([model, algorithm, statistic, *values, n])
+
+    with (output / 'metricas_finais.csv').open('w', encoding='utf-8-sig', newline='') as stream:
+        writer = csv.writer(stream, delimiter=';')
+        writer.writerow(header)
+        writer.writerows(rows)
+    with (output / 'metricas_finais.md').open('w', encoding='utf-8') as stream:
+        for row in [header, ['---'] * len(header), *rows]:
+            print('| ' + ' | '.join(row) + ' |', file=stream)
+        print('\nCada repetição contribui com o último valor válido, o melhor valor de cada métrica '
+              '(maior acurácia e AUC, menor loss) e a média das rodadas avaliadas. '
+              'Para n > 1, média ± DP amostral entre repetições. '
+              'Quando as contagens diferem, n segue a ordem acurácia/loss/AUC. '
+              'A loss global é de treino e a local é de teste. O traço indica ausência de dados.', file=stream)
 
 
 def main():
@@ -251,16 +304,15 @@ def main():
             print(f'Notice: {algorithm}: resource logs available for {policy_count}/{len(matching)} runs.')
     output = args.output_dir or args.results_dir / 'comparison' / comparison_directory_name(algorithms, args.dataset, args.goal, sources)
     output.mkdir(parents=True, exist_ok=True)
-    global_accuracy = {algorithm: [{r: v / 100 for r, v in series.items()} for series in runs]
-                       for algorithm, runs in metrics['rs_test_acc'].items()}
-    render_reference_comparison(global_accuracy, policy_runs, output / 'plots', args.formats,
-                                evaluation_types=evaluation_types)
+    local = {}
+    if set(metrics['rs_test_acc']).issubset(policy_runs):
+        local = render_local_test_metrics(policy_runs, output / 'plots', args.formats)
+    write_final_metrics(output, metrics, evaluation_types, local)
     render_global_metrics(metrics, evaluation_types, output / 'plots', args.formats)
     if embedding_panels:
         from plot_fedsc_paper import embedding_plot
         embedding_plot(embedding_panels, output / 'plots', 'comparacao_tsne',
                        columns=min(3, len(embedding_panels)), comparison_style=True)
-    print('Costs include all recorded client work. Coverage differs by protocol; accumulated client time is not wall-clock duration.')
 
 
 if __name__ == '__main__':

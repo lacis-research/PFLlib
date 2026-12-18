@@ -5,6 +5,8 @@ The dense stack receives 512 features after five pools, rather than ImageNet's
 512*7*7. Hidden linear layers have width 4096 with dropout 0.5; the final
 classifier receives the 4096-dimensional penultimate representation.
 """
+from torch.nn import functional as F
+
 from flcore.trainmodel.mininet_models import MininetCNN
 
 
@@ -20,6 +22,11 @@ class _SemanticVGG(MininetCNN):
         return self.layers[-1]
 
     def forward_features(self, x):
+        # Five pooling stages require at least 32 pixels per axis.
+        if x.shape[-2:] == (28, 28):
+            x = F.pad(x, (2, 2, 2, 2))
+        if x.size(1) == 1:
+            x = x.expand(-1, 3, -1, -1)
         x = self.augment_inputs(x)
         for layer in list(self.layers.children())[:-1]:
             x = layer(x)
